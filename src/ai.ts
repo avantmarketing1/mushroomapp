@@ -4,7 +4,7 @@
  * or grow-room controllers) into structured, reviewable D1 SQL actions.
  */
 
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 
 export interface FarmContextSnapshot {
   today: string;

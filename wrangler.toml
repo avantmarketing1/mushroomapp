@@ -23,7 +23,7 @@ migrations_dir = "migrations"
 SITE_URL = "https://fieldtoforestfarm.com.au"
 BASE_PATH = "/mushrooms/app"
 BRAND_NAME = "Field to Forest Mushroom Lab"
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-4-hydrogen"
 
 # Set encrypted secrets via Wrangler CLI:
 #   npx wrangler secret put ADMIN_PASSWORD
