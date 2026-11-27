@@ -819,12 +819,96 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
   const today = todayAu();
   const now = nowSql();
 
+  const cleanStr = (v: unknown): string | null => {
+    if (v == null) return null;
+    const s = String(v).trim();
+    if (!s || /^(null|none|n\/a|na|unknown|undefined|-)$/i.test(s)) return null;
+    return s;
+  };
+  const numOrNull = (v: unknown): number | null => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const pickEnum = <T extends string>(val: unknown, allowed: readonly T[], fallback: T): T => {
+    const s = String(val || "").trim() as T;
+    return allowed.includes(s) ? s : fallback;
+  };
+
+  // Verified D1 Foreign Key resolvers (accept exact id, code/lot_code, or name; safely null if missing)
+  const resolveStrainId = async (candidate: unknown, required: boolean): Promise<string | null> => {
+    const s = cleanStr(candidate);
+    if (s) {
+      const row = await db
+        .prepare("SELECT id FROM species_strains WHERE id = ? OR lower(code) = lower(?) OR lower(common_name) = lower(?) LIMIT 1")
+        .bind(s, s, s)
+        .first<{ id: string }>();
+      if (row) return row.id;
+      const likeRow = await db
+        .prepare("SELECT id FROM species_strains WHERE lower(common_name) LIKE lower(?) LIMIT 1")
+        .bind(`%${s}%`)
+        .first<{ id: string }>();
+      if (likeRow) return likeRow.id;
+    }
+    if (!required) return null;
+    const first = await db.prepare("SELECT id FROM species_strains ORDER BY active DESC, created_at ASC LIMIT 1").first<{ id: string }>();
+    return first?.id ?? null;
+  };
+
+  const resolveRecipeId = async (candidate: unknown): Promise<string | null> => {
+    const s = cleanStr(candidate);
+    if (!s) return null;
+    const row = await db
+      .prepare("SELECT id FROM recipes WHERE id = ? OR lower(code) = lower(?) OR lower(name) = lower(?) LIMIT 1")
+      .bind(s, s, s)
+      .first<{ id: string }>();
+    return row?.id ?? null;
+  };
+
+  const resolveCultureId = async (candidate: unknown): Promise<string | null> => {
+    const s = cleanStr(candidate);
+    if (!s) return null;
+    const row = await db
+      .prepare("SELECT id FROM cultures WHERE id = ? OR lower(lot_code) = lower(?) LIMIT 1")
+      .bind(s, s)
+      .first<{ id: string }>();
+    return row?.id ?? null;
+  };
+
+  const resolveBatchId = async (candidate: unknown): Promise<string | null> => {
+    const s = cleanStr(candidate);
+    if (!s) return null;
+    const row = await db
+      .prepare("SELECT id FROM production_batches WHERE id = ? OR lower(lot_code) = lower(?) LIMIT 1")
+      .bind(s, s)
+      .first<{ id: string }>();
+    return row?.id ?? null;
+  };
+
+  const resolvePackageId = async (candidate: unknown): Promise<string | null> => {
+    const s = cleanStr(candidate);
+    if (!s) return null;
+    const row = await db
+      .prepare("SELECT id FROM inventory_packages WHERE id = ? OR lower(lot_code) = lower(?) LIMIT 1")
+      .bind(s, s)
+      .first<{ id: string }>();
+    return row?.id ?? null;
+  };
+
   for (const act of actions) {
     const d = act.data || {};
     if (act.action === "create_culture") {
       const id = shortId("cul");
-      const strainId = String(d.strain_id || "str-lm01");
-      const cType = String(d.culture_type || "agar_plate");
+      const strainId = await resolveStrainId(d.strain_id, true);
+      if (!strainId) return c.json({ error: "Please create at least one species/strain before logging cultures." }, 422);
+      const recipeId = await resolveRecipeId(d.recipe_id);
+      const parentCultureId = await resolveCultureId(d.parent_culture_id);
+      const cType = pickEnum(d.culture_type, ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue"] as const, "agar_plate");
+      const cStatus = pickEnum(
+        d.status,
+        ["incubating", "colonised", "active_use", "cold_storage", "contaminated", "depleted", "archived"] as const,
+        "incubating",
+      );
       const strainCode = await getStrainCode(db, strainId);
       const lotCode = await generateLotCode(db, "cultures", cType === "liquid_culture" ? "LC" : cType === "master_slant" ? "SL" : "AG", strainCode);
       await db
@@ -836,13 +920,13 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
           id,
           lotCode,
           strainId,
-          d.recipe_id ? String(d.recipe_id) : null,
-          d.parent_culture_id ? String(d.parent_culture_id) : null,
+          recipeId,
+          parentCultureId,
           cType,
           String(d.generation || "P1"),
           String(d.volume_or_count || ""),
           String(d.created_date || today),
-          String(d.status || "incubating"),
+          cStatus,
           String(d.storage_location || "Lab Incubator"),
           String(d.notes || ""),
           now,
@@ -852,7 +936,7 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       created.push({ action: act.action, id, label: `${lotCode} (${act.label})` });
     } else if (act.action === "create_recipe") {
       const id = shortId("rec");
-      const cat = String(d.category || "bulk_substrate");
+      const cat = pickEnum(d.category, ["agar", "liquid_culture", "grain_spawn", "bulk_substrate", "extract", "cleaning"] as const, "bulk_substrate");
       const code = `REC-${cat.slice(0, 3).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
       await db
         .prepare(
@@ -864,13 +948,13 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
           code,
           String(d.name || "Untitled Recipe"),
           cat,
-          Number(d.base_yield_amount || 1),
+          numOrNull(d.base_yield_amount) ?? 1,
           String(d.base_yield_unit || "kg"),
           JSON.stringify(d.ingredients ?? []),
-          d.hydration_pct != null ? Number(d.hydration_pct) : null,
+          numOrNull(d.hydration_pct),
           String(d.sterilisation_method || "autoclave_15psi"),
-          d.sterilisation_temp_c != null ? Number(d.sterilisation_temp_c) : null,
-          d.sterilisation_minutes != null ? Number(d.sterilisation_minutes) : null,
+          numOrNull(d.sterilisation_temp_c),
+          numOrNull(d.sterilisation_minutes),
           String(d.steps_markdown || ""),
           String(d.notes || ""),
           now,
@@ -880,14 +964,23 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       created.push({ action: act.action, id, label: `${code} (${String(d.name || "")})` });
     } else if (act.action === "create_batch") {
       const id = shortId("bat");
-      const strainId = String(d.strain_id || "str-lm01");
-      const batchType = String(d.batch_type || "bulk_substrate");
+      const strainId = await resolveStrainId(d.strain_id, true);
+      if (!strainId) return c.json({ error: "Please create at least one species/strain before logging batches." }, 422);
+      const recipeId = await resolveRecipeId(d.recipe_id);
+      const parentCultureId = await resolveCultureId(d.parent_culture_id);
+      const parentBatchId = await resolveBatchId(d.parent_batch_id);
+      const batchType = pickEnum(d.batch_type, ["grain_spawn", "bulk_substrate", "fruiting_log"] as const, "bulk_substrate");
+      const stage = pickEnum(
+        d.stage,
+        ["prep", "sterilising", "inoculated", "incubating", "colonised", "fruiting", "resting", "completed", "contaminated", "spent_compost"] as const,
+        "incubating",
+      );
       const strainCode = await getStrainCode(db, strainId);
       const lotCode = await generateLotCode(db, "production_batches", batchType === "grain_spawn" ? "GS" : "BLK", strainCode);
-      const unitCount = Math.max(1, Number(d.unit_count || 1));
-      const unitWeight = Number(d.unit_weight_kg || 2.5);
+      const unitCount = Math.max(1, Math.round(numOrNull(d.unit_count) ?? 1));
+      const unitWeight = numOrNull(d.unit_weight_kg) ?? 2.5;
       const totalWet = Number((unitCount * unitWeight).toFixed(2));
-      const dryKg = d.dry_substrate_weight_kg != null ? Number(d.dry_substrate_weight_kg) : batchType === "bulk_substrate" ? Number((totalWet * 0.4).toFixed(2)) : null;
+      const dryKg = numOrNull(d.dry_substrate_weight_kg) ?? (batchType === "bulk_substrate" ? Number((totalWet * 0.4).toFixed(2)) : null);
       await db
         .prepare(
           `INSERT INTO production_batches (id, lot_code, batch_type, strain_id, recipe_id, parent_culture_id, parent_batch_id, unit_count, unit_weight_kg, total_wet_weight_kg, dry_substrate_weight_kg, spawn_rate_pct, vessel_type, sterilisation_method, sterilisation_minutes, inoculation_date, stage, location, notes, created_at, updated_at)
@@ -898,19 +991,19 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
           lotCode,
           batchType,
           strainId,
-          d.recipe_id ? String(d.recipe_id) : null,
-          d.parent_culture_id ? String(d.parent_culture_id) : null,
-          d.parent_batch_id ? String(d.parent_batch_id) : null,
+          recipeId,
+          parentCultureId,
+          parentBatchId,
           unitCount,
           unitWeight,
           totalWet,
           dryKg,
-          d.spawn_rate_pct != null ? Number(d.spawn_rate_pct) : null,
+          numOrNull(d.spawn_rate_pct),
           String(d.vessel_type || ""),
           String(d.sterilisation_method || ""),
-          d.sterilisation_minutes != null ? Number(d.sterilisation_minutes) : null,
+          numOrNull(d.sterilisation_minutes),
           String(d.inoculation_date || today),
-          String(d.stage || "incubating"),
+          stage,
           String(d.location || "Incubation Room"),
           String(d.notes || ""),
           now,
@@ -918,33 +1011,43 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
         )
         .run();
       created.push({ action: act.action, id, label: `${lotCode} (${unitCount}×${unitWeight}kg)` });
-    } else if (act.action === "update_batch" && d.batch_id) {
-      const existing = await db.prepare("SELECT * FROM production_batches WHERE id = ?").bind(String(d.batch_id)).first<Record<string, unknown>>();
-      if (existing) {
-        const nextStage = d.stage ? String(d.stage) : String(existing.stage);
-        const nextContam = d.contaminated_units != null ? Number(d.contaminated_units) : Number(existing.contaminated_units || 0);
-        const nextNotes = d.notes ? `${existing.notes ? `${existing.notes}\n` : ""}[${today}] ${String(d.notes)}` : String(existing.notes || "");
-        await db
-          .prepare(
-            `UPDATE production_batches SET stage=?, location=?, shake_date=?, full_colonisation_date=?, fruiting_start_date=?, contaminated_units=?, contamination_type=?, notes=?, updated_at=? WHERE id=?`,
-          )
-          .bind(
-            nextStage,
-            d.location ? String(d.location) : String(existing.location || ""),
-            d.shake_date ? String(d.shake_date) : String(existing.shake_date || ""),
-            d.full_colonisation_date ? String(d.full_colonisation_date) : String(existing.full_colonisation_date || ""),
-            d.fruiting_start_date ? String(d.fruiting_start_date) : String(existing.fruiting_start_date || ""),
-            nextContam,
-            d.contamination_type ? String(d.contamination_type) : String(existing.contamination_type || ""),
-            nextNotes,
-            now,
-            String(d.batch_id),
-          )
-          .run();
-        created.push({ action: act.action, id: String(d.batch_id), label: `Updated ${String(existing.lot_code)}` });
+    } else if (act.action === "update_batch") {
+      const targetBatchId = (await resolveBatchId(d.batch_id)) ?? (await resolveBatchId(d.lot_code));
+      if (targetBatchId) {
+        const existing = await db.prepare("SELECT * FROM production_batches WHERE id = ?").bind(targetBatchId).first<Record<string, unknown>>();
+        if (existing) {
+          const nextStage = d.stage
+            ? pickEnum(
+                d.stage,
+                ["prep", "sterilising", "inoculated", "incubating", "colonised", "fruiting", "resting", "completed", "contaminated", "spent_compost"] as const,
+                String(existing.stage) as "incubating",
+              )
+            : String(existing.stage);
+          const nextContam = numOrNull(d.contaminated_units) ?? Number(existing.contaminated_units || 0);
+          const nextNotes = d.notes ? `${existing.notes ? `${existing.notes}\n` : ""}[${today}] ${String(d.notes)}` : String(existing.notes || "");
+          await db
+            .prepare(
+              `UPDATE production_batches SET stage=?, location=?, shake_date=?, full_colonisation_date=?, fruiting_start_date=?, contaminated_units=?, contamination_type=?, notes=?, updated_at=? WHERE id=?`,
+            )
+            .bind(
+              nextStage,
+              cleanStr(d.location) ?? String(existing.location || ""),
+              cleanStr(d.shake_date) ?? String(existing.shake_date || ""),
+              cleanStr(d.full_colonisation_date) ?? String(existing.full_colonisation_date || ""),
+              cleanStr(d.fruiting_start_date) ?? String(existing.fruiting_start_date || ""),
+              nextContam,
+              cleanStr(d.contamination_type) ?? String(existing.contamination_type || ""),
+              nextNotes,
+              now,
+              targetBatchId,
+            )
+            .run();
+          created.push({ action: act.action, id: targetBatchId, label: `Updated ${String(existing.lot_code)}` });
+        }
       }
     } else if (act.action === "log_environment") {
       const id = shortId("env");
+      const batchId = await resolveBatchId(d.batch_id);
       await db
         .prepare(
           `INSERT INTO environment_logs (id, logged_at, room_name, temp_c, humidity_pct, co2_ppm, fae_cycles_per_hr, light_hours, substrate_temp_c, batch_id, observations, action_taken, created_at)
@@ -954,13 +1057,13 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
           id,
           String(d.logged_at || `${today} ${new Date().toISOString().slice(11, 16)}`),
           String(d.room_name || "Fruiting Room 1"),
-          d.temp_c != null ? Number(d.temp_c) : null,
-          d.humidity_pct != null ? Number(d.humidity_pct) : null,
-          d.co2_ppm != null ? Number(d.co2_ppm) : null,
-          d.fae_cycles_per_hr != null ? Number(d.fae_cycles_per_hr) : null,
-          d.light_hours != null ? Number(d.light_hours) : null,
-          d.substrate_temp_c != null ? Number(d.substrate_temp_c) : null,
-          d.batch_id ? String(d.batch_id) : null,
+          numOrNull(d.temp_c),
+          numOrNull(d.humidity_pct),
+          numOrNull(d.co2_ppm),
+          numOrNull(d.fae_cycles_per_hr),
+          numOrNull(d.light_hours),
+          numOrNull(d.substrate_temp_c),
+          batchId,
           String(d.observations || ""),
           String(d.action_taken || ""),
           now,
@@ -969,6 +1072,10 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       created.push({ action: act.action, id, label: act.label });
     } else if (act.action === "log_harvest") {
       const id = shortId("hrv");
+      const strainId = await resolveStrainId(d.strain_id, true);
+      if (!strainId) return c.json({ error: "Please create at least one species/strain before logging harvests." }, 422);
+      const batchId = await resolveBatchId(d.batch_id);
+      const grade = pickEnum(d.grade, ["A_premium", "B_seconds", "drying_extract", "cull"] as const, "A_premium");
       await db
         .prepare(
           `INSERT INTO harvests (id, harvest_date, batch_id, strain_id, flush_number, weight_kg, dry_weight_kg, grade, harvester, notes, created_at)
@@ -977,12 +1084,12 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
         .bind(
           id,
           String(d.harvest_date || today),
-          d.batch_id ? String(d.batch_id) : null,
-          String(d.strain_id || "str-lm01"),
-          Math.max(1, Number(d.flush_number || 1)),
-          Math.max(0.01, Number(d.weight_kg || 0.1)),
-          d.dry_weight_kg != null ? Number(d.dry_weight_kg) : null,
-          String(d.grade || "A_premium"),
+          batchId,
+          strainId,
+          Math.max(1, Math.round(numOrNull(d.flush_number) ?? 1)),
+          Math.max(0.01, numOrNull(d.weight_kg) ?? 0.1),
+          numOrNull(d.dry_weight_kg),
+          grade,
           String(d.harvester || "Luke"),
           String(d.notes || ""),
           now,
@@ -991,9 +1098,15 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       created.push({ action: act.action, id, label: act.label });
     } else if (act.action === "create_package") {
       const id = shortId("pkg");
-      const strainCode = await getStrainCode(db, d.strain_id ? String(d.strain_id) : null);
+      const strainId = await resolveStrainId(d.strain_id, false);
+      const strainCode = await getStrainCode(db, strainId);
       const lotCode = await generateLotCode(db, "inventory_packages", "PKG", strainCode);
-      const units = Math.max(1, Number(d.units_packed || 1));
+      const units = Math.max(1, Math.round(numOrNull(d.units_packed) ?? 1));
+      const form = pickEnum(
+        d.product_form,
+        ["fresh_punnet", "fresh_bulk", "dried", "powder", "extract_tincture", "grow_kit", "spawn_bag"] as const,
+        "fresh_punnet",
+      );
       await db
         .prepare(
           `INSERT INTO inventory_packages (id, lot_code, strain_id, product_name, product_form, pack_size_g, units_packed, units_remaining, unit_price_aud, packed_date, best_before_date, storage_location, notes, created_at, updated_at)
@@ -1002,13 +1115,13 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
         .bind(
           id,
           lotCode,
-          d.strain_id ? String(d.strain_id) : null,
+          strainId,
           String(d.product_name || "Fresh Mushroom Pack"),
-          String(d.product_form || "fresh_punnet"),
-          d.pack_size_g != null ? Number(d.pack_size_g) : null,
+          form,
+          numOrNull(d.pack_size_g),
           units,
           units,
-          Number(d.unit_price_aud || 0),
+          numOrNull(d.unit_price_aud) ?? 0,
           String(d.packed_date || today),
           String(d.best_before_date || ""),
           String(d.storage_location || "Cool Room 2C"),
@@ -1020,10 +1133,14 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       created.push({ action: act.action, id, label: `${lotCode} (${act.label})` });
     } else if (act.action === "log_sale") {
       const id = shortId("sal");
-      const qty = Math.max(0.01, Number(d.quantity || 1));
-      const unitPrice = Number(d.unit_price_aud || 0);
-      const total = d.total_aud != null ? Number(d.total_aud) : Number((qty * unitPrice).toFixed(2));
-      const packageId = d.package_id ? String(d.package_id) : null;
+      const qty = Math.max(0.01, numOrNull(d.quantity) ?? 1);
+      const unitPrice = numOrNull(d.unit_price_aud) ?? 0;
+      const total = numOrNull(d.total_aud) ?? Number((qty * unitPrice).toFixed(2));
+      const packageId = await resolvePackageId(d.package_id);
+      const strainId = await resolveStrainId(d.strain_id, false);
+      const channel = pickEnum(d.channel, ["farmers_market", "wholesale_chef", "online_shop", "farm_gate", "csa_box"] as const, "farmers_market");
+      const payMethod = pickEnum(d.payment_method, ["card_square", "stripe", "cash", "bank_transfer", "invoice"] as const, "card_square");
+      const payStatus = pickEnum(d.payment_status, ["paid", "invoiced", "pending"] as const, "paid");
       await db
         .prepare(
           `INSERT INTO sales_orders (id, sale_date, channel, customer_name, package_id, strain_id, item_description, quantity, unit, unit_price_aud, total_aud, payment_method, payment_status, notes, created_at)
@@ -1032,17 +1149,17 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
         .bind(
           id,
           String(d.sale_date || today),
-          String(d.channel || "farmers_market"),
+          channel,
           String(d.customer_name || "Customer"),
           packageId,
-          d.strain_id ? String(d.strain_id) : null,
+          strainId,
           String(d.item_description || "Fresh Mushrooms"),
           qty,
           String(d.unit || "unit"),
           unitPrice,
           total,
-          String(d.payment_method || "card_square"),
-          String(d.payment_status || "paid"),
+          payMethod,
+          payStatus,
           String(d.notes || ""),
           now,
         )

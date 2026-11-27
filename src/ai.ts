@@ -323,6 +323,7 @@ Active Packages: ${JSON.stringify(ctx.packages.slice(0, 25))}
 RULES:
 - A single farm note frequently describes MULTIPLE events (e.g. harvested + packed + sold, or climate reading + contamination spotted). Emit one action entry per distinct event!
 - For each action, populate ONLY the sub-object matching its "action" enum (e.g. when action == "log_harvest", populate "log_harvest").
+- CRITICAL ID RULE: For *_id fields (strain_id, recipe_id, parent_culture_id, parent_batch_id, batch_id, package_id), ONLY use an exact "id" value from EXISTING FARM CONTEXT above (e.g. "str-lm01", "rec-mm"). If no matching record exists in EXISTING FARM CONTEXT, OMIT that optional *_id field completely — NEVER write "null", "none", "N/A", a code, or a made-up ID.
 - Use metric units (kg, g, L, mL, °C) and AUD currency.
 - If a date is omitted, use "${ctx.today}".
 - For bulk substrate batches where only wet weight is stated and hydration ~60%, estimate dry_substrate_weight_kg = round(unit_count * unit_weight_kg * 0.4, 2).
@@ -661,22 +662,99 @@ export async function parseFarmNoteWithGemini(
     "log_sale",
   ]);
 
+  const cleanFk = (val: unknown): string | null => {
+    if (val == null) return null;
+    const s = String(val).trim();
+    if (!s || /^(null|none|n\/a|na|unknown|undefined|-)$/i.test(s)) return null;
+    return s;
+  };
+
+  const resolveStrainFromCtx = (val: unknown, fallbackLabel: string): string | null => {
+    const s = cleanFk(val);
+    if (s) {
+      const exact = ctx.strains.find(
+        (x) =>
+          x.id === s ||
+          x.code.toLowerCase() === s.toLowerCase() ||
+          x.common_name.toLowerCase() === s.toLowerCase(),
+      );
+      if (exact) return exact.id;
+      const fuzzy = matchStrainFromText(s, ctx.strains);
+      if (fuzzy) return fuzzy.id;
+    }
+    const fromLabel = matchStrainFromText(fallbackLabel, ctx.strains);
+    return fromLabel?.id ?? ctx.strains[0]?.id ?? null;
+  };
+
+  const normalizeActionData = (action: ProposedActionType, raw: Record<string, unknown>, label: string): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...raw };
+
+    if ("strain_id" in out || ["create_culture", "create_batch", "log_harvest"].includes(action)) {
+      const required = ["create_culture", "create_batch", "log_harvest"].includes(action);
+      const resolved = resolveStrainFromCtx(out.strain_id, label);
+      out.strain_id = required ? resolved || ctx.strains[0]?.id || "str-lm01" : cleanFk(out.strain_id) ? resolved : null;
+    }
+
+    if ("recipe_id" in out) {
+      const s = cleanFk(out.recipe_id);
+      const hit = s
+        ? ctx.recipes.find(
+            (r) =>
+              r.id === s ||
+              r.code.toLowerCase() === s.toLowerCase() ||
+              r.name.toLowerCase().includes(s.toLowerCase()),
+          )
+        : null;
+      out.recipe_id = hit ? hit.id : null;
+    }
+
+    if ("parent_culture_id" in out) {
+      const s = cleanFk(out.parent_culture_id);
+      const hit = s ? ctx.cultures.find((c) => c.id === s || c.lot_code.toLowerCase() === s.toLowerCase()) : null;
+      out.parent_culture_id = hit ? hit.id : null;
+    }
+
+    for (const key of ["parent_batch_id", "batch_id"] as const) {
+      if (key in out) {
+        const s = cleanFk(out[key]);
+        const hit = s ? ctx.batches.find((b) => b.id === s || b.lot_code.toLowerCase() === s.toLowerCase()) : null;
+        out[key] = hit ? hit.id : null;
+      }
+    }
+
+    if ("package_id" in out) {
+      const s = cleanFk(out.package_id);
+      const hit = s
+        ? ctx.packages.find(
+            (p) =>
+              p.id === s ||
+              p.lot_code.toLowerCase() === s.toLowerCase() ||
+              p.product_name.toLowerCase() === s.toLowerCase(),
+          )
+        : null;
+      out.package_id = hit ? hit.id : null;
+    }
+
+    return out;
+  };
+
   const actions: ProposedAction[] = (parsed.actions ?? [])
     .filter((a) => validTypes.has(a.action))
     .map((a) => {
       const typedSub = a[a.action];
-      const actionData =
+      const rawData =
         typedSub && typeof typedSub === "object"
           ? (typedSub as Record<string, unknown>)
           : a.data && typeof a.data === "object"
             ? a.data
             : {};
+      const label = a.label || a.action.replace(/_/g, " ");
       return {
         id: `act-${crypto.randomUUID().slice(0, 8)}`,
         action: a.action,
-        label: a.label || a.action.replace(/_/g, " "),
+        label,
         confidence: a.confidence === "low" || a.confidence === "medium" ? a.confidence : "high",
-        data: actionData,
+        data: normalizeActionData(a.action, rawData, `${label} ${rawInput}`),
       };
     });
 
