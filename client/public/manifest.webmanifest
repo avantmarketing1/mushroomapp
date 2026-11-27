@@ -1,0 +1,17 @@
+{
+  "name": "Field to Forest — Mushroom Farm OS",
+  "short_name": "Mushroom OS",
+  "description": "Cultures, recipes, grain spawn, bulk substrate, incubation, fruiting climate, harvests, packaging, and sales.",
+  "start_url": "/mushrooms/app/",
+  "scope": "/mushrooms/app/",
+  "display": "standalone",
+  "background_color": "#fbf8f2",
+  "theme_color": "#1f3a2e",
+  "icons": [
+    {
+      "src": "/mushrooms/app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --forest-950: #15281f;
+    --forest-900: #1f3a2e;
+    --forest-700: #2f5644;
+    --sage-400: #8fa77e;
+    --cream-50: #fbf8f2;
+    --cream-100: #f5efe3;
+    --cream-200: #e9dfcc;
+    --ochre-500: #c8892f;
+    --ochre-600: #ab711f;
+    --ink: #22211d;
+  }
+
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--cream-50);
+    color: var(--ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Fraunces", Georgia, serif;
+  }
+
+  .font-mono-code {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.ftf-card {
+  background: #ffffff;
+  border: 1px solid #e7dfd0;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(31, 58, 46, 0.04);
+}
+
+.ftf-input {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #d9cfb9;
+  background: #fbf8f2;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+  color: #22211d;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ftf-input:focus {
+  outline: none;
+  border-color: #1f3a2e;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(31, 58, 46, 0.12);
+}
+
+.ftf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  padding: 0.55rem 1.05rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+.ftf-btn-primary {
+  background: #1f3a2e;
+  color: #fbf8f2;
+}
+.ftf-btn-primary:hover {
+  background: #2c4e3e;
+}
+.ftf-btn-ochre {
+  background: #c8892f;
+  color: #ffffff;
+}
+.ftf-btn-ochre:hover {
+  background: #ab711f;
+}
+.ftf-btn-outline {
+  background: #ffffff;
+  color: #1f3a2e;
+  border: 1px solid #d5cab4;
+}
+.ftf-btn-outline:hover {
+  background: #f5efe3;
+}

@@ -1,0 +1,31 @@
+name = "fieldtoforest-mushrooms"
+main = "src/worker.ts"
+compatibility_date = "2025-04-01"
+
+# Attach to fieldtoforestfarm.com.au/mushrooms/app* (must be top-level above [assets] in TOML!)
+routes = [
+  { pattern = "fieldtoforestfarm.com.au/mushrooms/app*", zone_name = "fieldtoforestfarm.com.au" },
+  { pattern = "www.fieldtoforestfarm.com.au/mushrooms/app*", zone_name = "fieldtoforestfarm.com.au" }
+]
+
+[assets]
+directory = "./dist/client"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fieldtoforest-mushroom-db"
+database_id = "63dc5fbb-8225-4d1d-b92b-69d2923c63fa"
+migrations_dir = "migrations"
+
+[vars]
+SITE_URL = "https://fieldtoforestfarm.com.au"
+BASE_PATH = "/mushrooms/app"
+BRAND_NAME = "Field to Forest Mushroom Lab"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+# Set encrypted secrets via Wrangler CLI:
+#   npx wrangler secret put ADMIN_PASSWORD
+#   npx wrangler secret put SESSION_SECRET
+#   npx wrangler secret put GEMINI_API_KEY
