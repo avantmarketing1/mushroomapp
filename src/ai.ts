@@ -1,10 +1,16 @@
 /**
- * Multimodal Gemini AI + Deterministic Fallback Parser for Unstructured Mushroom Farm Notes.
- * Converts natural spoken/typed farm logs (and optional photos of labels, scales, whiteboards,
- * or grow-room controllers) into structured, reviewable D1 SQL actions.
+ * Multimodal Gemini Interactions API (Api-Revision: 2026-05-20) + Structured JSON Schema Outputs
+ * with Deterministic Offline Fallback for Unstructured Mushroom Farm Notes.
+ *
+ * Uses POST https://generativelanguage.googleapis.com/v1beta/interactions with:
+ *   - model: "gemini-4-hydrogen" (configurable via GEMINI_MODEL)
+ *   - system_instruction + multimodal input (text + inline base64 images)
+ *   - response_format: { type: "text", mime_type: "application/json", schema: FARM_EXTRACTION_SCHEMA }
  */
 
 export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const INTERACTIONS_API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+export const INTERACTIONS_API_REVISION = "2026-05-20";
 
 export interface FarmContextSnapshot {
   today: string;
@@ -36,6 +42,8 @@ export interface ProposedAction {
 export interface ParsedFarmInputResult {
   summary: string;
   modelUsed: string;
+  apiUsed: "interactions" | "local-heuristic";
+  interactionId?: string;
   usedFallback: boolean;
   warnings: string[];
   actions: ProposedAction[];
@@ -46,71 +54,310 @@ export interface ImageAttachment {
   base64: string;
 }
 
+/**
+ * Strict JSON Schema enforced by Gemini Interactions API constrained decoding (response_format.schema).
+ * Each action populates the typed sub-object matching its `action` discriminator.
+ */
+const FARM_EXTRACTION_SCHEMA = {
+  type: "object",
+  properties: {
+    summary: {
+      type: "string",
+      description: "One concise sentence summarising all farm activities extracted from the note.",
+    },
+    warnings: {
+      type: "array",
+      items: { type: "string" },
+      description: "Any ambiguity or assumption the farmer should double-check before saving to D1 SQL.",
+    },
+    actions: {
+      type: "array",
+      description: "Ordered list of distinct structured database records extracted from the farm note.",
+      items: {
+        type: "object",
+        properties: {
+          action: {
+            type: "string",
+            enum: [
+              "create_culture",
+              "create_recipe",
+              "create_batch",
+              "update_batch",
+              "log_environment",
+              "log_harvest",
+              "create_package",
+              "log_sale",
+            ],
+          },
+          label: {
+            type: "string",
+            description: "Short human-readable summary of this single record.",
+          },
+          confidence: {
+            type: "string",
+            enum: ["high", "medium", "low"],
+          },
+          create_culture: {
+            type: "object",
+            description: "Populate ONLY when action == 'create_culture'.",
+            properties: {
+              strain_id: { type: "string" },
+              recipe_id: { type: "string" },
+              parent_culture_id: { type: "string" },
+              culture_type: {
+                type: "string",
+                enum: ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue"],
+              },
+              generation: { type: "string" },
+              volume_or_count: { type: "string" },
+              created_date: { type: "string" },
+              status: {
+                type: "string",
+                enum: ["incubating", "colonised", "active_use", "cold_storage", "contaminated"],
+              },
+              storage_location: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["strain_id", "culture_type", "created_date"],
+          },
+          create_recipe: {
+            type: "object",
+            description: "Populate ONLY when action == 'create_recipe'.",
+            properties: {
+              name: { type: "string" },
+              category: {
+                type: "string",
+                enum: ["agar", "liquid_culture", "grain_spawn", "bulk_substrate", "extract", "cleaning"],
+              },
+              base_yield_amount: { type: "number" },
+              base_yield_unit: { type: "string" },
+              ingredients: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string" },
+                    amount: { type: "number" },
+                    unit: { type: "string" },
+                    notes: { type: "string" },
+                  },
+                  required: ["name", "amount", "unit"],
+                },
+              },
+              hydration_pct: { type: "number" },
+              sterilisation_method: {
+                type: "string",
+                enum: ["autoclave_15psi", "atmospheric_steam", "lime_bath", "hot_water_pasteurise", "cold_ferment", "none"],
+              },
+              sterilisation_temp_c: { type: "number" },
+              sterilisation_minutes: { type: "integer" },
+              steps_markdown: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["name", "category", "base_yield_amount", "base_yield_unit", "ingredients"],
+          },
+          create_batch: {
+            type: "object",
+            description: "Populate ONLY when action == 'create_batch'.",
+            properties: {
+              batch_type: { type: "string", enum: ["grain_spawn", "bulk_substrate", "fruiting_log"] },
+              strain_id: { type: "string" },
+              recipe_id: { type: "string" },
+              parent_culture_id: { type: "string" },
+              parent_batch_id: { type: "string" },
+              unit_count: { type: "integer" },
+              unit_weight_kg: { type: "number" },
+              dry_substrate_weight_kg: { type: "number" },
+              spawn_rate_pct: { type: "number" },
+              vessel_type: { type: "string" },
+              sterilisation_method: { type: "string" },
+              sterilisation_minutes: { type: "integer" },
+              inoculation_date: { type: "string" },
+              stage: {
+                type: "string",
+                enum: ["prep", "sterilising", "inoculated", "incubating", "colonised", "fruiting"],
+              },
+              location: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["batch_type", "strain_id", "unit_count", "unit_weight_kg", "inoculation_date", "stage"],
+          },
+          update_batch: {
+            type: "object",
+            description: "Populate ONLY when action == 'update_batch'.",
+            properties: {
+              batch_id: { type: "string" },
+              lot_code: { type: "string" },
+              stage: {
+                type: "string",
+                enum: [
+                  "prep",
+                  "sterilising",
+                  "inoculated",
+                  "incubating",
+                  "colonised",
+                  "fruiting",
+                  "resting",
+                  "completed",
+                  "contaminated",
+                  "spent_compost",
+                ],
+              },
+              location: { type: "string" },
+              shake_date: { type: "string" },
+              full_colonisation_date: { type: "string" },
+              fruiting_start_date: { type: "string" },
+              contaminated_units: { type: "integer" },
+              contamination_type: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["batch_id"],
+          },
+          log_environment: {
+            type: "object",
+            description: "Populate ONLY when action == 'log_environment'.",
+            properties: {
+              logged_at: { type: "string" },
+              room_name: { type: "string" },
+              temp_c: { type: "number" },
+              humidity_pct: { type: "number" },
+              co2_ppm: { type: "integer" },
+              fae_cycles_per_hr: { type: "number" },
+              light_hours: { type: "number" },
+              substrate_temp_c: { type: "number" },
+              batch_id: { type: "string" },
+              observations: { type: "string" },
+              action_taken: { type: "string" },
+            },
+            required: ["logged_at", "room_name"],
+          },
+          log_harvest: {
+            type: "object",
+            description: "Populate ONLY when action == 'log_harvest'.",
+            properties: {
+              harvest_date: { type: "string" },
+              batch_id: { type: "string" },
+              strain_id: { type: "string" },
+              flush_number: { type: "integer" },
+              weight_kg: { type: "number" },
+              dry_weight_kg: { type: "number" },
+              grade: { type: "string", enum: ["A_premium", "B_seconds", "drying_extract", "cull"] },
+              harvester: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["harvest_date", "strain_id", "flush_number", "weight_kg"],
+          },
+          create_package: {
+            type: "object",
+            description: "Populate ONLY when action == 'create_package'.",
+            properties: {
+              strain_id: { type: "string" },
+              product_name: { type: "string" },
+              product_form: {
+                type: "string",
+                enum: ["fresh_punnet", "fresh_bulk", "dried", "powder", "extract_tincture", "grow_kit", "spawn_bag"],
+              },
+              pack_size_g: { type: "number" },
+              units_packed: { type: "integer" },
+              unit_price_aud: { type: "number" },
+              packed_date: { type: "string" },
+              best_before_date: { type: "string" },
+              storage_location: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["product_name", "product_form", "units_packed", "unit_price_aud", "packed_date"],
+          },
+          log_sale: {
+            type: "object",
+            description: "Populate ONLY when action == 'log_sale'.",
+            properties: {
+              sale_date: { type: "string" },
+              channel: {
+                type: "string",
+                enum: ["farmers_market", "wholesale_chef", "online_shop", "farm_gate", "csa_box"],
+              },
+              customer_name: { type: "string" },
+              package_id: { type: "string" },
+              strain_id: { type: "string" },
+              item_description: { type: "string" },
+              quantity: { type: "number" },
+              unit: { type: "string" },
+              unit_price_aud: { type: "number" },
+              total_aud: { type: "number" },
+              payment_method: {
+                type: "string",
+                enum: ["card_square", "stripe", "cash", "bank_transfer", "invoice"],
+              },
+              payment_status: { type: "string", enum: ["paid", "invoiced", "pending"] },
+              notes: { type: "string" },
+            },
+            required: ["sale_date", "channel", "customer_name", "item_description", "quantity", "unit", "unit_price_aud", "total_aud"],
+          },
+        },
+        required: ["action", "label", "confidence"],
+      },
+    },
+  },
+  required: ["summary", "warnings", "actions"],
+};
+
 function stripJsonFences(text: string): string {
   const trimmed = text.trim();
   const m = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   return m ? m[1].trim() : trimmed;
 }
 
-function buildSystemPrompt(ctx: FarmContextSnapshot): string {
+function buildSystemInstruction(ctx: FarmContextSnapshot): string {
   return `You are an expert commercial gourmet & functional mushroom farm records assistant for Field to Forest Farm (Northern Rivers NSW, Australia).
-Your job is to convert the farmer's unstructured voice/text note (and any attached photo of labels, scales, whiteboard, or climate displays) into clean, structured database actions.
+Convert the farmer's unstructured voice/text note (and any attached photo of labels, scales, whiteboards, or climate controllers) into clean, structured database records.
 
 Today's date (Australian local): ${ctx.today}
 
-EXISTING FARM CONTEXT (match these exact IDs whenever the farmer refers to a species, recipe, culture, batch, or package):
+EXISTING FARM CONTEXT (always match exact IDs from this live D1 snapshot when referenced):
 Strains: ${JSON.stringify(ctx.strains)}
 Recipes: ${JSON.stringify(ctx.recipes)}
 Active Cultures: ${JSON.stringify(ctx.cultures.slice(0, 35))}
 Active Batches: ${JSON.stringify(ctx.batches.slice(0, 40))}
 Active Packages: ${JSON.stringify(ctx.packages.slice(0, 25))}
 
-Return ONLY valid JSON matching this exact schema:
-{
-  "summary": "One concise sentence summarising what was logged",
-  "warnings": ["Any ambiguity or assumption the farmer should double-check before committing"],
-  "actions": [
-    {
-      "action": "create_culture" | "create_recipe" | "create_batch" | "update_batch" | "log_environment" | "log_harvest" | "create_package" | "log_sale",
-      "label": "Short human-readable summary of this single record",
-      "confidence": "high" | "medium" | "low",
-      "data": { ... fields matching the chosen action below ... }
-    }
-  ]
-}
-
-ACTION DATA SCHEMAS:
-1. "create_culture":
-   { "strain_id": string, "recipe_id": string|null, "parent_culture_id": string|null, "culture_type": "master_slant"|"agar_plate"|"liquid_culture"|"spore_print"|"clone_tissue", "generation": "P1"|"P2"|..., "volume_or_count": string (e.g. "12 plates" or "500 mL"), "created_date": "YYYY-MM-DD", "status": "incubating"|"colonised"|"active_use"|"cold_storage"|"contaminated", "storage_location": string, "notes": string }
-
-2. "create_recipe":
-   { "name": string, "category": "agar"|"liquid_culture"|"grain_spawn"|"bulk_substrate"|"extract"|"cleaning", "base_yield_amount": number, "base_yield_unit": string, "ingredients": [{"name": string, "amount": number, "unit": string, "notes": string}], "hydration_pct": number|null, "sterilisation_method": "autoclave_15psi"|"atmospheric_steam"|"lime_bath"|"hot_water_pasteurise"|"cold_ferment"|"none", "sterilisation_temp_c": number|null, "sterilisation_minutes": number|null, "steps_markdown": string, "notes": string }
-
-3. "create_batch":
-   { "batch_type": "grain_spawn"|"bulk_substrate"|"fruiting_log", "strain_id": string, "recipe_id": string|null, "parent_culture_id": string|null, "parent_batch_id": string|null, "unit_count": number, "unit_weight_kg": number, "dry_substrate_weight_kg": number|null, "spawn_rate_pct": number|null, "vessel_type": string, "sterilisation_method": string, "sterilisation_minutes": number|null, "inoculation_date": "YYYY-MM-DD", "stage": "prep"|"sterilising"|"inoculated"|"incubating"|"colonised"|"fruiting", "location": string, "notes": string }
-   Note: For bulk substrate, if wet weight is given and hydration ~60%, estimate dry_substrate_weight_kg = round(unit_count * unit_weight_kg * 0.4, 2).
-
-4. "update_batch":
-   { "batch_id": string (match active batch id), "lot_code": string|null, "stage": "prep"|"sterilising"|"inoculated"|"incubating"|"colonised"|"fruiting"|"resting"|"completed"|"contaminated"|"spent_compost"|null, "location": string|null, "shake_date": "YYYY-MM-DD"|null, "full_colonisation_date": "YYYY-MM-DD"|null, "fruiting_start_date": "YYYY-MM-DD"|null, "contaminated_units": number|null, "contamination_type": string|null, "notes": string }
-
-5. "log_environment":
-   { "logged_at": "YYYY-MM-DD HH:MM", "room_name": string (e.g. "Fruiting Room 1", "Incubation Room", "Lab / Flow Hood", "Cold Room"), "temp_c": number|null, "humidity_pct": number|null, "co2_ppm": number|null, "fae_cycles_per_hr": number|null, "light_hours": number|null, "substrate_temp_c": number|null, "batch_id": string|null, "observations": string, "action_taken": string }
-
-6. "log_harvest":
-   { "harvest_date": "YYYY-MM-DD", "batch_id": string|null, "strain_id": string, "flush_number": number (default 1), "weight_kg": number, "dry_weight_kg": number|null, "grade": "A_premium"|"B_seconds"|"drying_extract"|"cull", "harvester": string, "notes": string }
-
-7. "create_package":
-   { "strain_id": string|null, "product_name": string, "product_form": "fresh_punnet"|"fresh_bulk"|"dried"|"powder"|"extract_tincture"|"grow_kit"|"spawn_bag", "pack_size_g": number|null, "units_packed": number, "unit_price_aud": number, "packed_date": "YYYY-MM-DD", "best_before_date": "YYYY-MM-DD"|"", "storage_location": string, "notes": string }
-
-8. "log_sale":
-   { "sale_date": "YYYY-MM-DD", "channel": "farmers_market"|"wholesale_chef"|"online_shop"|"farm_gate"|"csa_box", "customer_name": string, "package_id": string|null, "strain_id": string|null, "item_description": string, "quantity": number, "unit": string, "unit_price_aud": number, "total_aud": number, "payment_method": "card_square"|"stripe"|"cash"|"bank_transfer"|"invoice", "payment_status": "paid"|"invoiced"|"pending", "notes": string }
-
 RULES:
-- A single farm note frequently describes MULTIPLE events (e.g. harvested + packed + sold, or logged room temp + spotted contamination). Emit one action per distinct event!
+- A single farm note frequently describes MULTIPLE events (e.g. harvested + packed + sold, or climate reading + contamination spotted). Emit one action entry per distinct event!
+- For each action, populate ONLY the sub-object matching its "action" enum (e.g. when action == "log_harvest", populate "log_harvest").
 - Use metric units (kg, g, L, mL, °C) and AUD currency.
 - If a date is omitted, use "${ctx.today}".
-- Match species/strains fuzzy-intelligently (e.g. "LM" or "lions mane" -> Lion's Mane strain_id; "blueys" or "oyster" -> Blue Oyster; "pinks" -> Pink Oyster; "shiitakes" -> Shiitake).
-- Never invent measurements that weren't mentioned.`;
+- For bulk substrate batches where only wet weight is stated and hydration ~60%, estimate dry_substrate_weight_kg = round(unit_count * unit_weight_kg * 0.4, 2).
+- Match species/strains fuzzy-intelligently ("LM" / "lions mane" -> Lion's Mane strain_id; "blueys" / "oyster" -> Blue Oyster; "pinks" -> Pink Oyster; "shiitakes" -> Shiitake).
+- Never invent measurements that weren't mentioned; add a note to "warnings" whenever an ID or number had to be assumed.`;
+}
+
+function extractInteractionOutputText(envelope: Record<string, unknown>): string {
+  // 1. Official Interactions API Api-Revision: 2026-05-20 -> steps[].type === "model_output"
+  const steps = Array.isArray(envelope.steps) ? (envelope.steps as Array<Record<string, unknown>>) : [];
+  const modelOutputSteps = steps.filter((s) => s.type === "model_output");
+  if (modelOutputSteps.length > 0) {
+    const lastStep = modelOutputSteps[modelOutputSteps.length - 1];
+    const content = Array.isArray(lastStep.content) ? (lastStep.content as Array<Record<string, unknown>>) : [];
+    const text = content
+      .filter((c) => c.type === "text" && typeof c.text === "string")
+      .map((c) => String(c.text))
+      .join("")
+      .trim();
+    if (text) return text;
+  }
+
+  // 2. Fallback: SDK convenience field or pre-2026-05-20 `outputs` array
+  if (typeof envelope.output_text === "string" && envelope.output_text.trim()) {
+    return envelope.output_text.trim();
+  }
+  const outputs = Array.isArray(envelope.outputs) ? (envelope.outputs as Array<Record<string, unknown>>) : [];
+  const legacyText = outputs
+    .filter((o) => o.type === "text" && typeof o.text === "string")
+    .map((o) => String(o.text))
+    .join("")
+    .trim();
+  if (legacyText) return legacyText;
+
+  return "";
 }
 
 function matchStrainFromText(text: string, strains: FarmContextSnapshot["strains"]): FarmContextSnapshot["strains"][0] | null {
@@ -141,14 +388,13 @@ function matchStrainFromText(text: string, strains: FarmContextSnapshot["strains
 export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapshot): ParsedFarmInputResult {
   const actions: ProposedAction[] = [];
   const warnings: string[] = [
-    "GEMINI_API_KEY is not set on this Worker yet, so the built-in quick heuristic parser was used. Run `npx wrangler secret put GEMINI_API_KEY` for full multimodal Gemini AI extraction.",
+    "GEMINI_API_KEY is not set on this Worker yet, so the built-in quick heuristic parser was used. Run `npx wrangler secret put GEMINI_API_KEY` for full Gemini Interactions API extraction.",
   ];
   const lower = rawInput.toLowerCase();
   const matchedStrain = matchStrainFromText(rawInput, ctx.strains);
   const strainId = matchedStrain?.id || ctx.strains[0]?.id || "str-lm01";
   const strainName = matchedStrain?.common_name || "Mushroom";
 
-  // 1. Environment readings (temp / humidity / CO2)
   const tempMatch = rawInput.match(/(\d+(?:\.\d+)?)\s*°?\s*c\b/i);
   const rhMatch = rawInput.match(/(\d+(?:\.\d+)?)\s*%\s*(?:rh|humidity)?/i);
   const co2Match = rawInput.match(/(\d{3,4})\s*ppm/i);
@@ -174,17 +420,12 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
         temp_c: tempMatch ? Number(tempMatch[1]) : null,
         humidity_pct: rhMatch ? Number(rhMatch[1]) : null,
         co2_ppm: co2Match ? Number(co2Match[1]) : null,
-        fae_cycles_per_hr: null,
-        light_hours: null,
-        substrate_temp_c: null,
-        batch_id: null,
         observations: rawInput.slice(0, 220),
         action_taken: "",
       },
     });
   }
 
-  // 2. Harvest detection ("picked 4.5 kg", "harvested 3.2kg")
   const harvestMatch = rawInput.match(/(?:pick(?:ed)?|harvest(?:ed)?|pulled|yield(?:ed)?)\s+(\d+(?:\.\d+)?)\s*(kg|g)\b/i);
   if (harvestMatch) {
     const rawVal = Number(harvestMatch[1]);
@@ -202,7 +443,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
         strain_id: strainId,
         flush_number: flushNum,
         weight_kg: kg,
-        dry_weight_kg: null,
         grade: /second|grade\s*b/i.test(lower) ? "B_seconds" : /dry|extract/i.test(lower) ? "drying_extract" : "A_premium",
         harvester: "Luke",
         notes: rawInput.slice(0, 240),
@@ -210,7 +450,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
     });
   }
 
-  // 3. Batch creation ("inoculated 18 bags of 2.5kg", "made 12 grain spawn bags")
   const batchMatch = rawInput.match(/(?:inoculat(?:ed|ing)|made|bagged|spawned|sterilis(?:ed|ing))\s+(\d+)\s*(?:x\s*)?(?:bags?|blocks?|jars?)/i);
   if (batchMatch) {
     const count = Number(batchMatch[1]);
@@ -235,8 +474,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
         batch_type: isGrain ? "grain_spawn" : "bulk_substrate",
         strain_id: strainId,
         recipe_id: recipe?.id ?? null,
-        parent_culture_id: null,
-        parent_batch_id: null,
         unit_count: count,
         unit_weight_kg: unitKg,
         dry_substrate_weight_kg: isGrain ? null : Number((count * unitKg * 0.4).toFixed(2)),
@@ -252,7 +489,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
     });
   }
 
-  // 4. Culture creation ("poured 20 agar plates", "made 4 liquid culture jars")
   const cultureMatch = rawInput.match(/(?:poured|transferred|cloned|made|inoculated)\s+(\d+)\s*(agar\s*plates?|plates?|lc\s*jars?|liquid\s*cultures?|slants?)/i);
   if (cultureMatch) {
     const qty = `${cultureMatch[1]} ${cultureMatch[2]}`;
@@ -265,7 +501,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
       data: {
         strain_id: strainId,
         recipe_id: ctx.recipes.find((r) => r.category === (cType === "liquid_culture" ? "liquid_culture" : "agar"))?.id ?? null,
-        parent_culture_id: null,
         culture_type: cType,
         generation: "P2",
         volume_or_count: qty,
@@ -277,7 +512,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
     });
   }
 
-  // 5. Sales detection ("sold 4kg to Harvest for $128", "sold 15 punnets at $12")
   const saleMatch = rawInput.match(/sold\s+(\d+(?:\.\d+)?)\s*(kg|punnets?|bags?|boxes?|bottles?|kits?)\b/i);
   if (saleMatch) {
     const qty = Number(saleMatch[1]);
@@ -295,7 +529,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
         sale_date: ctx.today,
         channel: /market/i.test(lower) ? "farmers_market" : /chef|restaurant|cafe|invoice/i.test(lower) ? "wholesale_chef" : "farm_gate",
         customer_name: customerMatch ? customerMatch[1].trim() : "Farm Customer",
-        package_id: null,
         strain_id: strainId,
         item_description: `${strainName} (${unit})`,
         quantity: qty,
@@ -310,7 +543,7 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
   }
 
   if (actions.length === 0) {
-    warnings.push("Could not extract specific numbers with the offline heuristic parser — edit this draft or configure GEMINI_API_KEY for full AI understanding.");
+    warnings.push("Could not extract specific numbers with the offline heuristic parser — edit this draft or configure GEMINI_API_KEY.");
     actions.push({
       id: `act-${crypto.randomUUID().slice(0, 8)}`,
       action: "log_environment",
@@ -319,13 +552,6 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
       data: {
         logged_at: `${ctx.today} 09:00`,
         room_name: "Fruiting Room 1",
-        temp_c: null,
-        humidity_pct: null,
-        co2_ppm: null,
-        fae_cycles_per_hr: null,
-        light_hours: null,
-        substrate_temp_c: null,
-        batch_id: null,
         observations: rawInput,
         action_taken: "",
       },
@@ -335,6 +561,7 @@ export function heuristicParseFarmNote(rawInput: string, ctx: FarmContextSnapsho
   return {
     summary: `Extracted ${actions.length} record${actions.length === 1 ? "" : "s"} from your farm note (heuristic mode).`,
     modelUsed: "local-heuristic",
+    apiUsed: "local-heuristic",
     usedFallback: true,
     warnings,
     actions,
@@ -354,65 +581,73 @@ export async function parseFarmNoteWithGemini(
   }
 
   const safeModel = (model || DEFAULT_GEMINI_MODEL).trim();
-  const prompt = buildSystemPrompt(ctx);
-  const parts: Array<Record<string, unknown>> = [
-    { text: prompt },
-    { text: `FARMER'S NOTE:\n${rawInput || "(See attached photo)"}` },
-  ];
+  const systemInstruction = buildSystemInstruction(ctx);
 
+  // Interactions API multimodal input: array of typed content parts
+  const inputParts: Array<Record<string, unknown>> = [
+    {
+      type: "text",
+      text: `FARMER'S NOTE:\n${rawInput || "(Extract structured farm records from the attached photo(s).)"}`,
+    },
+  ];
   for (const img of images.slice(0, 3)) {
-    parts.push({
-      inline_data: {
-        mime_type: img.mimeType,
-        data: img.base64,
-      },
+    inputParts.push({
+      type: "image",
+      data: img.base64,
+      mime_type: img.mimeType,
     });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(safeModel)}:generateContent?key=${encodeURIComponent(key)}`;
-  const resp = await fetch(url, {
+  const payload = {
+    model: safeModel,
+    system_instruction: systemInstruction,
+    input: images.length > 0 ? inputParts : (inputParts[0].text as string),
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: FARM_EXTRACTION_SCHEMA,
+    },
+  };
+
+  const resp = await fetch(INTERACTIONS_API_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-      },
-    }),
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": key,
+      "Api-Revision": INTERACTIONS_API_REVISION,
+    },
+    body: JSON.stringify(payload),
   });
 
   const rawBody = await resp.text();
   if (!resp.ok) {
-    let detail = rawBody.slice(0, 320);
+    let detail = rawBody.slice(0, 400);
     try {
       const errJson = JSON.parse(rawBody) as { error?: { message?: string } };
       detail = errJson?.error?.message || detail;
     } catch {
       /* ignore */
     }
-    throw new Error(`Gemini API (${safeModel}) HTTP ${resp.status}: ${detail}`);
+    throw new Error(`Gemini Interactions API (${safeModel}) HTTP ${resp.status}: ${detail}`);
   }
 
-  const envelope = JSON.parse(rawBody) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = (envelope.candidates?.[0]?.content?.parts ?? [])
-    .map((p) => String(p.text ?? ""))
-    .join("")
-    .trim();
-
-  if (!text) throw new Error("Gemini returned an empty response.");
+  const envelope = JSON.parse(rawBody) as Record<string, unknown>;
+  const text = extractInteractionOutputText(envelope);
+  if (!text) {
+    throw new Error("Gemini Interactions API returned no model_output text.");
+  }
 
   const parsed = JSON.parse(stripJsonFences(text)) as {
     summary?: string;
     warnings?: string[];
-    actions?: Array<{
-      action: ProposedActionType;
-      label?: string;
-      confidence?: "high" | "medium" | "low";
-      data?: Record<string, unknown>;
-    }>;
+    actions?: Array<
+      Record<string, unknown> & {
+        action: ProposedActionType;
+        label?: string;
+        confidence?: "high" | "medium" | "low";
+        data?: Record<string, unknown>;
+      }
+    >;
   };
 
   const validTypes = new Set<ProposedActionType>([
@@ -428,17 +663,28 @@ export async function parseFarmNoteWithGemini(
 
   const actions: ProposedAction[] = (parsed.actions ?? [])
     .filter((a) => validTypes.has(a.action))
-    .map((a) => ({
-      id: `act-${crypto.randomUUID().slice(0, 8)}`,
-      action: a.action,
-      label: a.label || a.action.replace(/_/g, " "),
-      confidence: a.confidence === "low" || a.confidence === "medium" ? a.confidence : "high",
-      data: a.data ?? {},
-    }));
+    .map((a) => {
+      const typedSub = a[a.action];
+      const actionData =
+        typedSub && typeof typedSub === "object"
+          ? (typedSub as Record<string, unknown>)
+          : a.data && typeof a.data === "object"
+            ? a.data
+            : {};
+      return {
+        id: `act-${crypto.randomUUID().slice(0, 8)}`,
+        action: a.action,
+        label: a.label || a.action.replace(/_/g, " "),
+        confidence: a.confidence === "low" || a.confidence === "medium" ? a.confidence : "high",
+        data: actionData,
+      };
+    });
 
   return {
     summary: parsed.summary || `Parsed ${actions.length} structured farm record(s).`,
-    modelUsed: safeModel,
+    modelUsed: String(envelope.model || safeModel),
+    apiUsed: "interactions",
+    interactionId: typeof envelope.id === "string" ? envelope.id : undefined,
     usedFallback: false,
     warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [],
     actions,
