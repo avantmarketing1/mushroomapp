@@ -14,6 +14,7 @@ const CULTURE_TYPE_LABELS: Record<Culture["culture_type"], string> = {
   liquid_culture: "Liquid Culture",
   spore_print: "Spore Print",
   clone_tissue: "Tissue Clone",
+  water_storage: "Water Storage (Castellani)",
 };
 
 const CULTURE_STATUS_COLORS: Record<Culture["status"], string> = {

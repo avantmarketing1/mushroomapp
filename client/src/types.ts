@@ -45,7 +45,7 @@ export interface Culture {
   strain_id: string;
   recipe_id: string | null;
   parent_culture_id: string | null;
-  culture_type: "master_slant" | "agar_plate" | "liquid_culture" | "spore_print" | "clone_tissue";
+  culture_type: "master_slant" | "agar_plate" | "liquid_culture" | "spore_print" | "clone_tissue" | "water_storage";
   generation: string;
   volume_or_count: string;
   created_date: string;
@@ -177,6 +177,7 @@ export interface AiInboxItem {
 export interface ProposedAction {
   id: string;
   action:
+    | "create_strain"
     | "create_culture"
     | "create_recipe"
     | "create_batch"

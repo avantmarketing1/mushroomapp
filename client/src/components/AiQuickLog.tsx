@@ -30,6 +30,7 @@ const EXAMPLE_PROMPTS = [
 ];
 
 const ACTION_BADGES: Record<ProposedAction["action"], { label: string; color: string }> = {
+  create_strain: { label: "New Strain", color: "bg-indigo-100 text-indigo-900 border-indigo-200" },
   create_culture: { label: "New Culture", color: "bg-purple-100 text-purple-900 border-purple-200" },
   create_recipe: { label: "New Recipe", color: "bg-amber-100 text-amber-900 border-amber-200" },
   create_batch: { label: "New Batch", color: "bg-emerald-100 text-emerald-900 border-emerald-200" },
@@ -368,9 +369,41 @@ export function AiQuickLog({ data, onCommitted, compact, onClose }: Props) {
                           onChange={(e) => updateActionField(act.id, "strain_id", e.target.value)}
                         >
                           <option value="">— None —</option>
+                          {parsed.actions
+                            .filter((x) => x.action === "create_strain" && x.data.code)
+                            .map((x) => (
+                              <option key={x.id} value={String(x.data.code)}>
+                                ✨ New: {String(x.data.common_name || x.data.code)} ({String(x.data.code)})
+                              </option>
+                            ))}
                           {data.strains.map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.common_name} ({s.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : null}
+
+                    {"recipe_id" in d ? (
+                      <div>
+                        <span className="block text-[#6e6a60] mb-0.5">Recipe</span>
+                        <select
+                          className="ftf-input !py-1.5 !text-xs"
+                          value={String(d.recipe_id || "")}
+                          onChange={(e) => updateActionField(act.id, "recipe_id", e.target.value || null)}
+                        >
+                          <option value="">— Optional —</option>
+                          {parsed.actions
+                            .filter((x) => x.action === "create_recipe" && x.data.name)
+                            .map((x) => (
+                              <option key={x.id} value={String(x.data.name)}>
+                                ✨ New: {String(x.data.name)}
+                              </option>
+                            ))}
+                          {data.recipes.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name}
                             </option>
                           ))}
                         </select>
@@ -396,7 +429,7 @@ export function AiQuickLog({ data, onCommitted, compact, onClose }: Props) {
                     ) : null}
 
                     {Object.entries(d)
-                      .filter(([k]) => !["strain_id", "batch_id", "ingredients", "steps_markdown"].includes(k))
+                      .filter(([k]) => !["strain_id", "recipe_id", "batch_id", "ingredients", "steps_markdown"].includes(k))
                       .slice(0, 8)
                       .map(([key, val]) => (
                         <div key={key}>

@@ -194,7 +194,7 @@ app.use(`${BASE}/api/*`, async (c, next) => {
 app.get(`${BASE}/api/bootstrap`, async (c) => {
   const db = c.env.DB;
   const [strainsRes, recipesRes, culturesRes, batchesRes, envRes, harvestsRes, packagesRes, salesRes, inboxRes] = await Promise.all([
-    db.prepare("SELECT * FROM species_strains ORDER BY active DESC, common_name ASC").all(),
+    db.prepare("SELECT * FROM species_strains WHERE active = 1 ORDER BY common_name ASC").all(),
     db.prepare("SELECT * FROM recipes ORDER BY category ASC, name ASC").all(),
     db.prepare("SELECT * FROM cultures ORDER BY created_date DESC, created_at DESC LIMIT 200").all(),
     db.prepare("SELECT * FROM production_batches ORDER BY created_at DESC LIMIT 250").all(),
@@ -445,6 +445,7 @@ app.post(`${BASE}/api/cultures`, async (c) => {
     liquid_culture: "LC",
     spore_print: "SP",
     clone_tissue: "CL",
+    water_storage: "WS",
   };
   const strainCode = await getStrainCode(c.env.DB, strainId);
   const lotCode = String(b.lot_code || "").trim() || (await generateLotCode(c.env.DB, "cultures", prefixMap[cultureType] || "CL", strainCode));
@@ -839,19 +840,20 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
   const resolveStrainId = async (candidate: unknown, required: boolean): Promise<string | null> => {
     const s = cleanStr(candidate);
     if (s) {
+      const normalized = s.toUpperCase() === "PO" ? "PO-PNK" : s;
       const row = await db
         .prepare("SELECT id FROM species_strains WHERE id = ? OR lower(code) = lower(?) OR lower(common_name) = lower(?) LIMIT 1")
-        .bind(s, s, s)
+        .bind(normalized, normalized, normalized)
         .first<{ id: string }>();
       if (row) return row.id;
       const likeRow = await db
-        .prepare("SELECT id FROM species_strains WHERE lower(common_name) LIKE lower(?) LIMIT 1")
-        .bind(`%${s}%`)
+        .prepare("SELECT id FROM species_strains WHERE active = 1 AND lower(common_name) LIKE lower(?) LIMIT 1")
+        .bind(`%${normalized}%`)
         .first<{ id: string }>();
       if (likeRow) return likeRow.id;
     }
     if (!required) return null;
-    const first = await db.prepare("SELECT id FROM species_strains ORDER BY active DESC, created_at ASC LIMIT 1").first<{ id: string }>();
+    const first = await db.prepare("SELECT id FROM species_strains WHERE active = 1 ORDER BY created_at ASC LIMIT 1").first<{ id: string }>();
     return first?.id ?? null;
   };
 
@@ -862,7 +864,12 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
       .prepare("SELECT id FROM recipes WHERE id = ? OR lower(code) = lower(?) OR lower(name) = lower(?) LIMIT 1")
       .bind(s, s, s)
       .first<{ id: string }>();
-    return row?.id ?? null;
+    if (row) return row.id;
+    const likeRow = await db
+      .prepare("SELECT id FROM recipes WHERE lower(name) LIKE lower(?) ORDER BY created_at DESC LIMIT 1")
+      .bind(`%${s}%`)
+      .first<{ id: string }>();
+    return likeRow?.id ?? null;
   };
 
   const resolveCultureId = async (candidate: unknown): Promise<string | null> => {
@@ -895,22 +902,83 @@ app.post(`${BASE}/api/ai/commit`, async (c) => {
     return row?.id ?? null;
   };
 
-  for (const act of actions) {
+  // Execute in dependency order so newly created strains & recipes link cleanly to cultures/batches in the SAME commit!
+  const ACTION_ORDER: Record<string, number> = {
+    create_strain: 1,
+    create_recipe: 2,
+    create_culture: 3,
+    create_batch: 4,
+    update_batch: 5,
+    log_environment: 6,
+    log_harvest: 7,
+    create_package: 8,
+    log_sale: 9,
+  };
+  const orderedActions = [...actions].sort((a, b) => (ACTION_ORDER[a.action] ?? 99) - (ACTION_ORDER[b.action] ?? 99));
+
+  for (const act of orderedActions) {
     const d = act.data || {};
-    if (act.action === "create_culture") {
+    if (act.action === "create_strain") {
+      const code = String(d.code || "").trim().toUpperCase();
+      const commonName = String(d.common_name || code || "New Strain").trim();
+      const safeCode = code || commonName.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 6) || shortId("STR").toUpperCase();
+      const id = `str-${safeCode.toLowerCase().replace(/[^a-z0-9]/g, "")}`;
+      await db
+        .prepare(
+          `INSERT INTO species_strains
+            (id, code, common_name, scientific_name, strain_name, source_vendor, acquired_date, incubation_temp_c, fruiting_temp_c, fruiting_rh_pct, fruiting_co2_ppm, colonisation_days, preferred_substrate, notes, active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+           ON CONFLICT(code) DO UPDATE SET
+            common_name=excluded.common_name, scientific_name=COALESCE(NULLIF(excluded.scientific_name,''), species_strains.scientific_name),
+            strain_name=COALESCE(NULLIF(excluded.strain_name,''), species_strains.strain_name),
+            notes=COALESCE(NULLIF(excluded.notes,''), species_strains.notes), active=1, updated_at=excluded.updated_at`,
+        )
+        .bind(
+          id,
+          safeCode,
+          commonName,
+          String(d.scientific_name || ""),
+          String(d.strain_name || ""),
+          String(d.source_vendor || "Field to Forest Master"),
+          String(d.acquired_date || today),
+          numOrNull(d.incubation_temp_c),
+          numOrNull(d.fruiting_temp_c),
+          numOrNull(d.fruiting_rh_pct),
+          numOrNull(d.fruiting_co2_ppm),
+          numOrNull(d.colonisation_days),
+          String(d.preferred_substrate || ""),
+          String(d.notes || ""),
+          now,
+          now,
+        )
+        .run();
+      created.push({ action: act.action, id, label: `${safeCode} (${commonName})` });
+    } else if (act.action === "create_culture") {
       const id = shortId("cul");
       const strainId = await resolveStrainId(d.strain_id, true);
       if (!strainId) return c.json({ error: "Please create at least one species/strain before logging cultures." }, 422);
       const recipeId = await resolveRecipeId(d.recipe_id);
       const parentCultureId = await resolveCultureId(d.parent_culture_id);
-      const cType = pickEnum(d.culture_type, ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue"] as const, "agar_plate");
+      const cType = pickEnum(
+        d.culture_type,
+        ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue", "water_storage"] as const,
+        "agar_plate",
+      );
       const cStatus = pickEnum(
         d.status,
         ["incubating", "colonised", "active_use", "cold_storage", "contaminated", "depleted", "archived"] as const,
         "incubating",
       );
       const strainCode = await getStrainCode(db, strainId);
-      const lotCode = await generateLotCode(db, "cultures", cType === "liquid_culture" ? "LC" : cType === "master_slant" ? "SL" : "AG", strainCode);
+      const cPrefixMap: Record<string, string> = {
+        master_slant: "SL",
+        agar_plate: "AG",
+        liquid_culture: "LC",
+        spore_print: "SP",
+        clone_tissue: "CL",
+        water_storage: "WS",
+      };
+      const lotCode = await generateLotCode(db, "cultures", cPrefixMap[cType] || "AG", strainCode);
       await db
         .prepare(
           `INSERT INTO cultures (id, lot_code, strain_id, recipe_id, parent_culture_id, culture_type, generation, volume_or_count, created_date, status, storage_location, notes, created_at, updated_at)

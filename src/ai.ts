@@ -22,6 +22,7 @@ export interface FarmContextSnapshot {
 }
 
 export type ProposedActionType =
+  | "create_strain"
   | "create_culture"
   | "create_recipe"
   | "create_batch"
@@ -79,6 +80,7 @@ const FARM_EXTRACTION_SCHEMA = {
           action: {
             type: "string",
             enum: [
+              "create_strain",
               "create_culture",
               "create_recipe",
               "create_batch",
@@ -97,6 +99,26 @@ const FARM_EXTRACTION_SCHEMA = {
             type: "string",
             enum: ["high", "medium", "low"],
           },
+          create_strain: {
+            type: "object",
+            description: "Populate ONLY when action == 'create_strain'. Use whenever the farmer mentions a new species/strain not yet in EXISTING FARM CONTEXT.",
+            properties: {
+              code: { type: "string", description: "Short uppercase strain code e.g. LMP, LMC, YO, PPO, WWO, BPO, CT, CN." },
+              common_name: { type: "string" },
+              scientific_name: { type: "string" },
+              strain_name: { type: "string" },
+              source_vendor: { type: "string" },
+              acquired_date: { type: "string" },
+              incubation_temp_c: { type: "number" },
+              fruiting_temp_c: { type: "number" },
+              fruiting_rh_pct: { type: "number" },
+              fruiting_co2_ppm: { type: "integer" },
+              colonisation_days: { type: "integer" },
+              preferred_substrate: { type: "string" },
+              notes: { type: "string" },
+            },
+            required: ["code", "common_name"],
+          },
           create_culture: {
             type: "object",
             description: "Populate ONLY when action == 'create_culture'.",
@@ -106,7 +128,7 @@ const FARM_EXTRACTION_SCHEMA = {
               parent_culture_id: { type: "string" },
               culture_type: {
                 type: "string",
-                enum: ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue"],
+                enum: ["master_slant", "agar_plate", "liquid_culture", "spore_print", "clone_tissue", "water_storage"],
               },
               generation: { type: "string" },
               volume_or_count: { type: "string" },
@@ -321,14 +343,19 @@ Active Batches: ${JSON.stringify(ctx.batches.slice(0, 40))}
 Active Packages: ${JSON.stringify(ctx.packages.slice(0, 25))}
 
 RULES:
-- A single farm note frequently describes MULTIPLE events (e.g. harvested + packed + sold, or climate reading + contamination spotted). Emit one action entry per distinct event!
+- A single farm note frequently describes MULTIPLE events (e.g. new strains + new recipes + cultures + batches + harvests + sales). Emit one action entry per distinct event!
 - For each action, populate ONLY the sub-object matching its "action" enum (e.g. when action == "log_harvest", populate "log_harvest").
-- CRITICAL ID RULE: For *_id fields (strain_id, recipe_id, parent_culture_id, parent_batch_id, batch_id, package_id), ONLY use an exact "id" value from EXISTING FARM CONTEXT above (e.g. "str-lm01", "rec-mm"). If no matching record exists in EXISTING FARM CONTEXT, OMIT that optional *_id field completely — NEVER write "null", "none", "N/A", a code, or a made-up ID.
+- NEW STRAINS & SAME-BATCH LINKING:
+  - If the note mentions a strain/isolate not in EXISTING FARM CONTEXT, emit a "create_strain" action first!
+  - For "strain_id": use an exact "id" from EXISTING FARM CONTEXT (e.g. "str-lmp"), OR if you are creating that strain in the SAME response via "create_strain", put its exact "code" (e.g. "LMP") into "strain_id" — the commit engine creates strains first and auto-links them!
+  - For "recipe_id": use an exact "id" from EXISTING FARM CONTEXT (e.g. "rec-mm"), OR if you are creating that recipe in the SAME response via "create_recipe", put its exact "name" into "recipe_id" — the commit engine creates recipes before cultures/batches and auto-links them!
+  - For other optional *_id fields (parent_culture_id, parent_batch_id, batch_id, package_id): ONLY use an exact "id" or "lot_code" from EXISTING FARM CONTEXT; otherwise OMIT the field completely (NEVER write "null", "none", or "N/A").
+- CASTELLANI / DISTILLED WATER STORAGE: Use culture_type "water_storage" for distilled-water long-term storage tubes (Castellani method).
 - Use metric units (kg, g, L, mL, °C) and AUD currency.
 - If a date is omitted, use "${ctx.today}".
 - For bulk substrate batches where only wet weight is stated and hydration ~60%, estimate dry_substrate_weight_kg = round(unit_count * unit_weight_kg * 0.4, 2).
-- Match species/strains fuzzy-intelligently ("LM" / "lions mane" -> Lion's Mane strain_id; "blueys" / "oyster" -> Blue Oyster; "pinks" -> Pink Oyster; "shiitakes" -> Shiitake).
-- Never invent measurements that weren't mentioned; add a note to "warnings" whenever an ID or number had to be assumed.`;
+- Match species/strains fuzzy-intelligently (e.g. "LMP" -> Lion's Mane Pride, "LMC" -> Lion's Mane Claw, "PO" / "pinks" -> Pink Oyster, "YO" -> Yellow Oyster, "PPO" -> Princess Pearl Oyster, "WWO" -> Warm White Oyster, "BPO" -> Blue Pearl Oyster, "CT" -> Coral Tooth, "CN" -> Chestnut).
+- Never invent measurements that weren't mentioned; add a note to "warnings" whenever an assumption was made.`;
 }
 
 function extractInteractionOutputText(envelope: Record<string, unknown>): string {
@@ -364,10 +391,18 @@ function extractInteractionOutputText(envelope: Record<string, unknown>): string
 function matchStrainFromText(text: string, strains: FarmContextSnapshot["strains"]): FarmContextSnapshot["strains"][0] | null {
   const lower = text.toLowerCase();
   const aliases: Array<[RegExp, string]> = [
-    [/lion'?s?\s*mane|\blm\b|hericium/i, "LM-01"],
-    [/pink\s*oyster|djamor|\bpinks\b/i, "PO-PNK"],
+    [/lion'?s?\s*mane\s*pride|\blmp\b/i, "LMP"],
+    [/lion'?s?\s*mane\s*claw|\blmc\b/i, "LMC"],
+    [/coral\s*tooth|coralloides|\bct\b/i, "CT"],
+    [/chestnut|pholiota|adiposa|\bcn\b/i, "CN"],
+    [/yellow\s*oyster|citrinopileatus|\byo\b/i, "YO"],
+    [/princess\s*pearl|\bppo\b/i, "PPO"],
+    [/warm\s*white|\bwwo\b/i, "WWO"],
+    [/blue\s*pearl|\bbpo\b/i, "BPO"],
+    [/pink\s*oyster|djamor|\bpinks\b|\bpo\b/i, "PO-PNK"],
     [/king\s*oyster|eryngii|\bkings\b/i, "PO-KNG"],
     [/blue\s*oyster|pearl\s*oyster|\boysters?\b|ostreatus/i, "PO-BLU"],
+    [/lion'?s?\s*mane|\blm\b|hericium/i, "LMP"],
     [/shiitake|lentinula|3782/i, "SHI-3782"],
     [/reishi|ganoderma/i, "REI-GAN"],
     [/cordyceps|militaris/i, "COR-MIL"],
@@ -652,6 +687,7 @@ export async function parseFarmNoteWithGemini(
   };
 
   const validTypes = new Set<ProposedActionType>([
+    "create_strain",
     "create_culture",
     "create_recipe",
     "create_batch",
@@ -662,12 +698,31 @@ export async function parseFarmNoteWithGemini(
     "log_sale",
   ]);
 
+  const rawActions = (parsed.actions ?? []).filter((a) => validTypes.has(a.action));
+
   const cleanFk = (val: unknown): string | null => {
     if (val == null) return null;
     const s = String(val).trim();
     if (!s || /^(null|none|n\/a|na|unknown|undefined|-)$/i.test(s)) return null;
     return s;
   };
+
+  // Collect new strains & recipes being created in the SAME AI response so downstream actions can link to them!
+  const pendingStrains: Array<{ code: string; name: string }> = [];
+  const pendingRecipes: Array<{ name: string; code: string }> = [];
+  for (const a of rawActions) {
+    const sub = (a[a.action] && typeof a[a.action] === "object" ? a[a.action] : a.data) as Record<string, unknown> | undefined;
+    if (!sub) continue;
+    if (a.action === "create_strain") {
+      const code = cleanFk(sub.code);
+      const name = cleanFk(sub.common_name);
+      if (code || name) pendingStrains.push({ code: (code || name || "").toUpperCase(), name: name || code || "" });
+    } else if (a.action === "create_recipe") {
+      const name = cleanFk(sub.name);
+      const code = cleanFk(sub.code);
+      if (name || code) pendingRecipes.push({ name: name || code || "", code: code || "" });
+    }
+  }
 
   const resolveStrainFromCtx = (val: unknown, fallbackLabel: string): string | null => {
     const s = cleanFk(val);
@@ -679,6 +734,13 @@ export async function parseFarmNoteWithGemini(
           x.common_name.toLowerCase() === s.toLowerCase(),
       );
       if (exact) return exact.id;
+
+      // Preserve reference to a new strain being created in the same AI batch!
+      const pending = pendingStrains.find(
+        (p) => p.code.toLowerCase() === s.toLowerCase() || p.name.toLowerCase() === s.toLowerCase(),
+      );
+      if (pending) return pending.code;
+
       const fuzzy = matchStrainFromText(s, ctx.strains);
       if (fuzzy) return fuzzy.id;
     }
@@ -689,23 +751,42 @@ export async function parseFarmNoteWithGemini(
   const normalizeActionData = (action: ProposedActionType, raw: Record<string, unknown>, label: string): Record<string, unknown> => {
     const out: Record<string, unknown> = { ...raw };
 
+    if (action === "create_strain") {
+      if (out.code) out.code = String(out.code).trim().toUpperCase();
+      return out;
+    }
+
     if ("strain_id" in out || ["create_culture", "create_batch", "log_harvest"].includes(action)) {
       const required = ["create_culture", "create_batch", "log_harvest"].includes(action);
       const resolved = resolveStrainFromCtx(out.strain_id, label);
-      out.strain_id = required ? resolved || ctx.strains[0]?.id || "str-lm01" : cleanFk(out.strain_id) ? resolved : null;
+      out.strain_id = required ? resolved || ctx.strains[0]?.id || "str-lmp" : cleanFk(out.strain_id) ? resolved : null;
     }
 
     if ("recipe_id" in out) {
       const s = cleanFk(out.recipe_id);
-      const hit = s
-        ? ctx.recipes.find(
+      if (!s) {
+        out.recipe_id = null;
+      } else {
+        const hit = ctx.recipes.find(
+          (r) =>
+            r.id === s ||
+            r.code.toLowerCase() === s.toLowerCase() ||
+            r.name.toLowerCase().includes(s.toLowerCase()),
+        );
+        if (hit) {
+          out.recipe_id = hit.id;
+        } else {
+          // Preserve link to a recipe being created in the SAME AI batch!
+          const pendingRec = pendingRecipes.find(
             (r) =>
-              r.id === s ||
-              r.code.toLowerCase() === s.toLowerCase() ||
-              r.name.toLowerCase().includes(s.toLowerCase()),
-          )
-        : null;
-      out.recipe_id = hit ? hit.id : null;
+              r.name.toLowerCase() === s.toLowerCase() ||
+              r.name.toLowerCase().includes(s.toLowerCase()) ||
+              s.toLowerCase().includes(r.name.toLowerCase()) ||
+              (r.code && r.code.toLowerCase() === s.toLowerCase()),
+          );
+          out.recipe_id = pendingRec ? pendingRec.name : null;
+        }
+      }
     }
 
     if ("parent_culture_id" in out) {
@@ -738,9 +819,7 @@ export async function parseFarmNoteWithGemini(
     return out;
   };
 
-  const actions: ProposedAction[] = (parsed.actions ?? [])
-    .filter((a) => validTypes.has(a.action))
-    .map((a) => {
+  const actions: ProposedAction[] = rawActions.map((a) => {
       const typedSub = a[a.action];
       const rawData =
         typedSub && typeof typedSub === "object"
