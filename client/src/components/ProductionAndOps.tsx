@@ -21,20 +21,21 @@ import type { BootstrapData, ProductionBatch, SaleOrder } from "../types";
 
 interface Props {
   data: BootstrapData;
+  isDark?: boolean;
   onChanged: (msg: string) => Promise<void>;
 }
 
 const STAGE_STYLES: Record<ProductionBatch["stage"], string> = {
-  prep: "bg-neutral-100 text-neutral-700",
-  sterilising: "bg-orange-100 text-orange-900",
-  inoculated: "bg-indigo-100 text-indigo-900",
-  incubating: "bg-amber-100 text-amber-900",
-  colonised: "bg-teal-100 text-teal-900",
-  fruiting: "bg-emerald-100 text-emerald-900",
-  resting: "bg-sky-100 text-sky-900",
-  completed: "bg-neutral-200 text-neutral-700",
-  contaminated: "bg-red-100 text-red-900",
-  spent_compost: "bg-stone-200 text-stone-700",
+  prep: "bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300",
+  sterilising: "bg-orange-100 dark:bg-orange-500/20 text-orange-900 dark:text-orange-300",
+  inoculated: "bg-indigo-100 dark:bg-indigo-500/20 text-indigo-900 dark:text-indigo-300",
+  incubating: "bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300",
+  colonised: "bg-teal-100 dark:bg-teal-500/20 text-teal-900 dark:text-teal-300",
+  fruiting: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300",
+  resting: "bg-sky-100 dark:bg-sky-500/20 text-sky-900 dark:text-sky-300",
+  completed: "bg-neutral-200 dark:bg-neutral-700/60 text-neutral-700 dark:text-neutral-300",
+  contaminated: "bg-red-100 dark:bg-red-500/20 text-red-900 dark:text-red-300",
+  spent_compost: "bg-stone-200 dark:bg-stone-700/60 text-stone-700 dark:text-stone-300",
 };
 
 // ============================================================================
@@ -126,8 +127,8 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-[#1f3a2e]">Production Pipeline</h2>
-          <p className="text-sm text-[#6e6a60]">
+          <h2 className="text-2xl font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Production Pipeline</h2>
+          <p className="text-sm text-[#6e6a60] dark:text-[#9eb0a3]">
             Track grain spawn inoculation, bulk substrate blocks, incubation, shake dates, fruiting, contamination %, and BE%.
           </p>
         </div>
@@ -182,7 +183,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
             key={k}
             onClick={() => setFilter(k)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${
-              filter === k ? "bg-[#1f3a2e] text-white" : "bg-white border border-[#e0d7c5] text-[#1f3a2e]"
+              filter === k ? "bg-[#1f3a2e] dark:bg-[#2f684e] text-white" : "bg-white dark:bg-[#141f1a] border border-[#e0d7c5] dark:border-[#2a3f34] text-[#1f3a2e] dark:text-[#d5e1d7]"
             }`}
           >
             {lbl}
@@ -191,9 +192,9 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
       </div>
 
       {showForm ? (
-        <form onSubmit={submitBatch} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25">
+        <form onSubmit={submitBatch} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25 dark:border-[#3c604e]">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-[#1f3a2e] flex items-center gap-2">
+            <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] flex items-center gap-2">
               <Boxes className="w-4 h-4 text-[#c8892f]" />
               New {form.batch_type === "grain_spawn" ? "Grain Spawn" : "Bulk Substrate"} Batch
             </h3>
@@ -204,7 +205,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Batch Type</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Batch Type</label>
               <select
                 className="ftf-input"
                 value={form.batch_type}
@@ -216,7 +217,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Species / Strain *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Species / Strain *</label>
               <select className="ftf-input" required value={form.strain_id} onChange={(e) => setForm({ ...form, strain_id: e.target.value })}>
                 {data.strains.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -226,7 +227,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Recipe Used</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Recipe Used</label>
               <select className="ftf-input" value={form.recipe_id} onChange={(e) => setForm({ ...form, recipe_id: e.target.value })}>
                 <option value="">— Optional —</option>
                 {data.recipes.map((r) => (
@@ -238,7 +239,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
             </div>
             {form.batch_type === "grain_spawn" ? (
               <div>
-                <label className="block text-xs font-medium text-[#5e5a52] mb-1">Inoculated From Culture</label>
+                <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Inoculated From Culture</label>
                 <select className="ftf-input" value={form.parent_culture_id} onChange={(e) => setForm({ ...form, parent_culture_id: e.target.value })}>
                   <option value="">— Select LC / Agar —</option>
                   {data.cultures.map((c) => (
@@ -250,7 +251,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-medium text-[#5e5a52] mb-1">Parent Grain Spawn Lot</label>
+                <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Parent Grain Spawn Lot</label>
                 <select className="ftf-input" value={form.parent_batch_id} onChange={(e) => setForm({ ...form, parent_batch_id: e.target.value })}>
                   <option value="">— Select Grain Spawn —</option>
                   {data.batches
@@ -265,15 +266,15 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
             )}
 
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Unit Count (Bags / Blocks)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Unit Count (Bags / Blocks)</label>
               <input type="number" min="1" className="ftf-input" value={form.unit_count} onChange={(e) => setForm({ ...form, unit_count: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Weight per Unit (kg wet)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Weight per Unit (kg wet)</label>
               <input type="number" step="0.1" className="ftf-input" value={form.unit_weight_kg} onChange={(e) => setForm({ ...form, unit_weight_kg: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Dry Substrate Total (kg, for BE%)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Dry Substrate Total (kg, for BE%)</label>
               <input
                 type="number"
                 step="0.1"
@@ -284,15 +285,15 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Spawn Rate (%)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Spawn Rate (%)</label>
               <input type="number" step="0.5" className="ftf-input" value={form.spawn_rate_pct} onChange={(e) => setForm({ ...form, spawn_rate_pct: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Inoculation Date</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Inoculation Date</label>
               <input type="date" className="ftf-input" value={form.inoculation_date} onChange={(e) => setForm({ ...form, inoculation_date: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Starting Stage</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Starting Stage</label>
               <select className="ftf-input" value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value as ProductionBatch["stage"] })}>
                 <option value="prep">Prep</option>
                 <option value="sterilising">Sterilising</option>
@@ -303,17 +304,17 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Location / Rack</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Location / Rack</label>
               <input className="ftf-input" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Bag / Vessel Type</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Bag / Vessel Type</label>
               <input className="ftf-input" value={form.vessel_type} onChange={(e) => setForm({ ...form, vessel_type: e.target.value })} />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#5e5a52] mb-1">Notes</label>
+            <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Notes</label>
             <input className="ftf-input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Autoclave run details, substrate moisture feel, cleanroom notes..." />
           </div>
 
@@ -329,9 +330,9 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
       ) : null}
 
       {contamTarget ? (
-        <form onSubmit={submitContam} className="ftf-card p-4 border-2 border-red-300 bg-red-50/40 space-y-3">
+        <form onSubmit={submitContam} className="ftf-card p-4 border-2 border-red-300 dark:border-red-500/50 bg-red-50/40 dark:bg-red-950/35 space-y-3">
           <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-red-900 flex items-center gap-1.5">
+            <h4 className="font-semibold text-red-900 dark:text-red-300 flex items-center gap-1.5">
               <AlertOctagon className="w-4 h-4" /> Log Contamination on {contamTarget.lot_code}
             </h4>
             <button type="button" onClick={() => setContamTarget(null)}>
@@ -340,11 +341,11 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-red-900 mb-1">Affected Units</label>
+              <label className="block text-xs font-medium text-red-900 dark:text-red-300 mb-1">Affected Units</label>
               <input type="number" min="1" max={contamTarget.unit_count} className="ftf-input" value={contamCount} onChange={(e) => setContamCount(e.target.value)} />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-red-900 mb-1">Contamination Type</label>
+              <label className="block text-xs font-medium text-red-900 dark:text-red-300 mb-1">Contamination Type</label>
               <input className="ftf-input" value={contamType} onChange={(e) => setContamType(e.target.value)} placeholder="Trichoderma, Wet spot / Bacillus, Cobweb, Neurospora..." />
             </div>
           </div>
@@ -361,7 +362,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
 
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="ftf-card p-8 text-center text-sm text-[#7c7669]">
+          <div className="ftf-card p-8 text-center text-sm text-[#7c7669] dark:text-[#9eb0a3]">
             No batches in this view yet. Add a <strong>Grain Spawn</strong> or <strong>Bulk Substrate</strong> batch above, or speak it into <strong>AI Quick-Log</strong>.
           </div>
         ) : (
@@ -375,26 +376,26 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono-code text-xs font-bold text-[#c8892f]">{b.lot_code}</span>
+                      <span className="font-mono-code text-xs font-bold text-[#c8892f] dark:text-[#e2a94c]">{b.lot_code}</span>
                       <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full uppercase ${STAGE_STYLES[b.stage]}`}>
                         {b.stage.replace("_", " ")}
                       </span>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f5efe3] text-[#1f3a2e]">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f5efe3] dark:bg-[#1e3128] text-[#1f3a2e] dark:text-[#a8d8ba]">
                         {b.batch_type === "grain_spawn" ? "Grain Spawn" : b.batch_type === "fruiting_log" ? "Log / Bed" : "Bulk Substrate"}
                       </span>
                       {b.contaminated_units > 0 ? (
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-900">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-500/20 text-red-900 dark:text-red-300">
                           {b.contaminated_units}/{b.unit_count} contam ({b.contamination_pct}%)
                         </span>
                       ) : null}
                     </div>
-                    <h4 className="font-semibold text-[#1f3a2e] text-base mt-1">
+                    <h4 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] text-base mt-1">
                       {s?.common_name || b.strain_id} — {b.unit_count} × {b.unit_weight_kg} kg ({b.total_wet_weight_kg} kg wet)
                     </h4>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button onClick={() => setTraceBatch(b)} className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#f5efe3] text-[#1f3a2e] hover:bg-[#ebe1cd] inline-flex items-center gap-1">
+                    <button onClick={() => setTraceBatch(b)} className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#f5efe3] dark:bg-[#1e3128] text-[#1f3a2e] dark:text-[#a8d8ba] hover:bg-[#ebe1cd] dark:hover:bg-[#274034] inline-flex items-center gap-1">
                       <GitBranch className="w-3.5 h-3.5" /> Trace
                     </button>
                     <button
@@ -404,50 +405,50 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                           await onChanged(`Deleted ${b.lot_code}.`);
                         }
                       }}
-                      className="text-neutral-400 hover:text-red-600 p-1"
+                      className="text-neutral-400 hover:text-red-600 dark:hover:text-red-400 p-1"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs bg-[#fbf8f2] rounded-xl p-2.5 border border-[#eee5d4]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 text-xs bg-[#fbf8f2] dark:bg-[#1a2821] rounded-xl p-2.5 border border-[#eee5d4] dark:border-[#2a3e34]">
                   <div>
-                    <span className="text-[#7c7669] block">Location</span>
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Location</span>
                     <strong>{b.location || "—"}</strong>
                   </div>
                   <div>
-                    <span className="text-[#7c7669] block">Inoculated</span>
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Inoculated</span>
                     <strong>{b.inoculation_date || "—"}</strong>
                   </div>
                   <div>
-                    <span className="text-[#7c7669] block">Recipe</span>
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Recipe</span>
                     <strong className="truncate block">{r?.name || "—"}</strong>
                   </div>
                   <div>
-                    <span className="text-[#7c7669] block">Parent Lot</span>
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Parent Lot</span>
                     <strong className="font-mono-code">{pBat?.lot_code || pCul?.lot_code || "—"}</strong>
                   </div>
                   <div>
-                    <span className="text-[#7c7669] block">Harvested</span>
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Harvested</span>
                     <strong>{b.harvested_kg} kg ({b.flushes_logged} fl.)</strong>
                   </div>
                   <div>
-                    <span className="text-[#7c7669] block">Bio Efficiency</span>
-                    <strong className="text-[#c8892f]">
+                    <span className="text-[#7c7669] dark:text-[#9eb0a3] block">Bio Efficiency</span>
+                    <strong className="text-[#c8892f] dark:text-[#e2a94c]">
                       {b.biological_efficiency_pct !== null ? `${b.biological_efficiency_pct}%` : b.dry_substrate_weight_kg ? `0% (${b.dry_substrate_weight_kg}kg dry)` : "—"}
                     </strong>
                   </div>
                 </div>
 
-                {b.notes ? <p className="text-xs text-[#4f4b43] whitespace-pre-wrap">{b.notes}</p> : null}
+                {b.notes ? <p className="text-xs text-[#4f4b43] dark:text-[#c4cfc5] whitespace-pre-wrap">{b.notes}</p> : null}
 
                 {/* One-Tap Stage Actions */}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {b.batch_type === "grain_spawn" && !b.shake_date ? (
                     <button
                       onClick={() => advanceStage(b, { shake_date: data.today, append_note: "Break & shake performed" }, "Shake logged")}
-                      className="text-xs font-semibold px-3 py-1 rounded-full border border-[#d6cbb5] text-[#1f3a2e] hover:bg-[#f5efe3]"
+                      className="text-xs font-semibold px-3 py-1 rounded-full border border-[#d6cbb5] dark:border-[#30473c] text-[#1f3a2e] dark:text-[#d5e1d7] hover:bg-[#f5efe3] dark:hover:bg-[#22342b]"
                     >
                       Log Break &amp; Shake
                     </button>
@@ -455,7 +456,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                   {["prep", "sterilising", "inoculated"].includes(b.stage) ? (
                     <button
                       onClick={() => advanceStage(b, { stage: "incubating", location: "Incubation Room" }, "Moved to Incubating")}
-                      className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-900 hover:bg-amber-200"
+                      className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-500/30"
                     >
                       → Incubating
                     </button>
@@ -463,7 +464,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                   {["inoculated", "incubating"].includes(b.stage) ? (
                     <button
                       onClick={() => advanceStage(b, { stage: "colonised" }, "Marked 100% Colonised")}
-                      className="text-xs font-semibold px-3 py-1 rounded-full bg-teal-100 text-teal-900 hover:bg-teal-200"
+                      className="text-xs font-semibold px-3 py-1 rounded-full bg-teal-100 dark:bg-teal-500/20 text-teal-900 dark:text-teal-300 hover:bg-teal-200 dark:hover:bg-teal-500/30"
                     >
                       → Colonised
                     </button>
@@ -471,7 +472,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                   {b.batch_type !== "grain_spawn" && ["incubating", "colonised", "resting"].includes(b.stage) ? (
                     <button
                       onClick={() => advanceStage(b, { stage: "fruiting", location: "Fruiting Room 1" }, "Moved to Fruiting Room")}
-                      className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
+                      className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-700 dark:bg-emerald-600 text-white hover:bg-emerald-800 dark:hover:bg-emerald-500"
                     >
                       → Move to Fruiting
                     </button>
@@ -479,7 +480,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                   {b.stage === "fruiting" ? (
                     <button
                       onClick={() => advanceStage(b, { stage: "spent_compost", location: "Rainforest Mulch / Compost" }, "Retired to Spent Compost")}
-                      className="text-xs font-semibold px-3 py-1 rounded-full border border-[#d6cbb5] text-[#5e5a52] hover:bg-[#f5efe3]"
+                      className="text-xs font-semibold px-3 py-1 rounded-full border border-[#d6cbb5] dark:border-[#30473c] text-[#5e5a52] dark:text-[#b6c6ba] hover:bg-[#f5efe3] dark:hover:bg-[#22342b]"
                     >
                       Retire → Rainforest Mulch
                     </button>
@@ -489,7 +490,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                       setContamTarget(b);
                       setContamCount("1");
                     }}
-                    className="text-xs font-semibold px-3 py-1 rounded-full border border-red-200 text-red-700 hover:bg-red-50"
+                    className="text-xs font-semibold px-3 py-1 rounded-full border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-500/15"
                   >
                     Report Contam
                   </button>
@@ -502,10 +503,10 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
 
       {/* Lot Traceability Modal */}
       {traceBatch ? (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setTraceBatch(null)}>
+        <div className="fixed inset-0 z-50 bg-black/50 dark:bg-black/75 flex items-center justify-center p-4" onClick={() => setTraceBatch(null)}>
           <div className="ftf-card max-w-lg w-full p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-[#1f3a2e] flex items-center gap-2">
+              <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] flex items-center gap-2">
                 <GitBranch className="w-4 h-4 text-[#c8892f]" /> Seed-to-Sale Trace: {traceBatch.lot_code}
               </h3>
               <button onClick={() => setTraceBatch(null)}>
@@ -524,48 +525,48 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
                 const linkedHarvests = data.harvests.filter((h) => h.batch_id === traceBatch.id);
                 return (
                   <>
-                    <div className="p-3 rounded-xl bg-[#fbf8f2] border border-[#eae1cf]">
-                      <div className="text-[11px] font-bold uppercase text-[#7c7669]">1. Lab Genetics / Culture</div>
-                      <div className="font-mono-code font-semibold text-[#1f3a2e]">
+                    <div className="p-3 rounded-xl bg-[#fbf8f2] dark:bg-[#1a2821] border border-[#eae1cf] dark:border-[#2a3e34]">
+                      <div className="text-[11px] font-bold uppercase text-[#7c7669] dark:text-[#9eb0a3]">1. Lab Genetics / Culture</div>
+                      <div className="font-mono-code font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">
                         {parentCulture ? `${parentCulture.lot_code} (${parentCulture.culture_type} · ${parentCulture.generation})` : "Direct / unlinked culture"}
                       </div>
                     </div>
                     {parentBatch ? (
-                      <div className="p-3 rounded-xl bg-[#fbf8f2] border border-[#eae1cf]">
-                        <div className="text-[11px] font-bold uppercase text-[#7c7669]">2. Parent Grain Spawn</div>
-                        <div className="font-mono-code font-semibold text-[#1f3a2e]">
+                      <div className="p-3 rounded-xl bg-[#fbf8f2] dark:bg-[#1a2821] border border-[#eae1cf] dark:border-[#2a3e34]">
+                        <div className="text-[11px] font-bold uppercase text-[#7c7669] dark:text-[#9eb0a3]">2. Parent Grain Spawn</div>
+                        <div className="font-mono-code font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">
                           {parentBatch.lot_code} · Inoculated {parentBatch.inoculation_date}
                         </div>
                       </div>
                     ) : null}
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                      <div className="text-[11px] font-bold uppercase text-emerald-900">Selected Batch</div>
-                      <div className="font-mono-code font-bold text-[#1f3a2e]">{traceBatch.lot_code}</div>
-                      <div className="text-xs text-[#4f4b43] mt-0.5">
+                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/40">
+                      <div className="text-[11px] font-bold uppercase text-emerald-900 dark:text-emerald-300">Selected Batch</div>
+                      <div className="font-mono-code font-bold text-[#1f3a2e] dark:text-[#eef3ec]">{traceBatch.lot_code}</div>
+                      <div className="text-xs text-[#4f4b43] dark:text-[#c4cfc5] mt-0.5">
                         {traceBatch.unit_count} × {traceBatch.unit_weight_kg}kg · Stage: {traceBatch.stage} · Harvested: {traceBatch.harvested_kg}kg
                         {traceBatch.biological_efficiency_pct !== null ? ` (${traceBatch.biological_efficiency_pct}% BE)` : ""}
                       </div>
                     </div>
                     {childBatches.length > 0 ? (
-                      <div className="p-3 rounded-xl bg-[#fbf8f2] border border-[#eae1cf]">
-                        <div className="text-[11px] font-bold uppercase text-[#7c7669]">Downstream Substrate Batches ({childBatches.length})</div>
+                      <div className="p-3 rounded-xl bg-[#fbf8f2] dark:bg-[#1a2821] border border-[#eae1cf] dark:border-[#2a3e34]">
+                        <div className="text-[11px] font-bold uppercase text-[#7c7669] dark:text-[#9eb0a3]">Downstream Substrate Batches ({childBatches.length})</div>
                         {childBatches.map((cb) => (
-                          <div key={cb.id} className="font-mono-code text-xs text-[#1f3a2e]">
+                          <div key={cb.id} className="font-mono-code text-xs text-[#1f3a2e] dark:text-[#eef3ec]">
                             → {cb.lot_code} ({cb.unit_count} blocks · {cb.stage})
                           </div>
                         ))}
                       </div>
                     ) : null}
-                    <div className="p-3 rounded-xl bg-[#fbf8f2] border border-[#eae1cf]">
-                      <div className="text-[11px] font-bold uppercase text-[#7c7669]">Harvest Flushes Logged ({linkedHarvests.length})</div>
+                    <div className="p-3 rounded-xl bg-[#fbf8f2] dark:bg-[#1a2821] border border-[#eae1cf] dark:border-[#2a3e34]">
+                      <div className="text-[11px] font-bold uppercase text-[#7c7669] dark:text-[#9eb0a3]">Harvest Flushes Logged ({linkedHarvests.length})</div>
                       {linkedHarvests.length > 0 ? (
                         linkedHarvests.map((h) => (
-                          <div key={h.id} className="text-xs text-[#1f3a2e]">
+                          <div key={h.id} className="text-xs text-[#1f3a2e] dark:text-[#eef3ec]">
                             {h.harvest_date} · Flush #{h.flush_number} · <strong>{h.weight_kg} kg</strong> ({h.grade.replace("_", " ")})
                           </div>
                         ))
                       ) : (
-                        <div className="text-xs text-[#7c7669]">No harvests recorded yet.</div>
+                        <div className="text-xs text-[#7c7669] dark:text-[#9eb0a3]">No harvests recorded yet.</div>
                       )}
                     </div>
                   </>
@@ -582,7 +583,7 @@ export function ProductionBatchesView({ data, onChanged }: Props) {
 // ============================================================================
 // 2. GROWING CONDITIONS / ROOM ENVIRONMENT
 // ============================================================================
-export function EnvironmentView({ data, onChanged }: Props) {
+export function EnvironmentView({ data, isDark = false, onChanged }: Props) {
   const [showForm, setShowForm] = useState(false);
   const [roomFilter, setRoomFilter] = useState("all");
   const [form, setForm] = useState({
@@ -622,8 +623,8 @@ export function EnvironmentView({ data, onChanged }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-[#1f3a2e]">Growing Conditions &amp; Climate Log</h2>
-          <p className="text-sm text-[#6e6a60]">Monitor temperature, humidity, CO₂, fresh air exchange, and lighting across lab, incubation, and fruiting rooms.</p>
+          <h2 className="text-2xl font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Growing Conditions &amp; Climate Log</h2>
+          <p className="text-sm text-[#6e6a60] dark:text-[#9eb0a3]">Monitor temperature, humidity, CO₂, fresh air exchange, and lighting across lab, incubation, and fruiting rooms.</p>
         </div>
         <div className="flex gap-2">
           <a href={api.csvExportUrl("environment_logs")} className="ftf-btn ftf-btn-outline">
@@ -636,16 +637,16 @@ export function EnvironmentView({ data, onChanged }: Props) {
       </div>
 
       {showForm ? (
-        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25">
+        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25 dark:border-[#3c604e]">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-[#1f3a2e]">Log Room Climate Reading</h3>
+            <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Log Room Climate Reading</h3>
             <button type="button" onClick={() => setShowForm(false)}>
               <X className="w-4 h-4" />
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Room</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Room</label>
               <select className="ftf-input" value={form.room_name} onChange={(e) => setForm({ ...form, room_name: e.target.value })}>
                 <option>Fruiting Room 1</option>
                 <option>Fruiting Room 2</option>
@@ -656,41 +657,41 @@ export function EnvironmentView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Date &amp; Time</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Date &amp; Time</label>
               <input className="ftf-input" value={form.logged_at} onChange={(e) => setForm({ ...form, logged_at: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Air Temp (°C)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Air Temp (°C)</label>
               <input type="number" step="0.1" className="ftf-input" value={form.temp_c} onChange={(e) => setForm({ ...form, temp_c: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Humidity (% RH)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Humidity (% RH)</label>
               <input type="number" step="0.5" className="ftf-input" value={form.humidity_pct} onChange={(e) => setForm({ ...form, humidity_pct: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">CO₂ (ppm)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">CO₂ (ppm)</label>
               <input type="number" className="ftf-input" value={form.co2_ppm} onChange={(e) => setForm({ ...form, co2_ppm: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">FAE Cycles / hr</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">FAE Cycles / hr</label>
               <input type="number" step="0.5" className="ftf-input" value={form.fae_cycles_per_hr} onChange={(e) => setForm({ ...form, fae_cycles_per_hr: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Light (hrs/day)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Light (hrs/day)</label>
               <input type="number" step="0.5" className="ftf-input" value={form.light_hours} onChange={(e) => setForm({ ...form, light_hours: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Substrate Core (°C)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Substrate Core (°C)</label>
               <input type="number" step="0.1" className="ftf-input" value={form.substrate_temp_c} onChange={(e) => setForm({ ...form, substrate_temp_c: e.target.value })} />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Observations</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Observations</label>
               <input className="ftf-input" value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} placeholder="Pinning density, cap colour, condensation..." />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Action Taken</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Action Taken</label>
               <input className="ftf-input" value={form.action_taken} onChange={(e) => setForm({ ...form, action_taken: e.target.value })} placeholder="Increased exhaust fan timer, topped up ultrasonic fogger..." />
             </div>
           </div>
@@ -708,7 +709,7 @@ export function EnvironmentView({ data, onChanged }: Props) {
       <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setRoomFilter("all")}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${roomFilter === "all" ? "bg-[#1f3a2e] text-white" : "bg-white border border-[#e0d7c5] text-[#1f3a2e]"}`}
+          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${roomFilter === "all" ? "bg-[#1f3a2e] dark:bg-[#2f684e] text-white" : "bg-white dark:bg-[#141f1a] border border-[#e0d7c5] dark:border-[#2a3f34] text-[#1f3a2e] dark:text-[#d5e1d7]"}`}
         >
           All Rooms
         </button>
@@ -716,7 +717,7 @@ export function EnvironmentView({ data, onChanged }: Props) {
           <button
             key={r}
             onClick={() => setRoomFilter(r)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${roomFilter === r ? "bg-[#1f3a2e] text-white" : "bg-white border border-[#e0d7c5] text-[#1f3a2e]"}`}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold ${roomFilter === r ? "bg-[#1f3a2e] dark:bg-[#2f684e] text-white" : "bg-white dark:bg-[#141f1a] border border-[#e0d7c5] dark:border-[#2a3f34] text-[#1f3a2e] dark:text-[#d5e1d7]"}`}
           >
             {r}
           </button>
@@ -725,18 +726,18 @@ export function EnvironmentView({ data, onChanged }: Props) {
 
       {chartData.length > 1 ? (
         <div className="ftf-card p-5">
-          <h3 className="font-semibold text-[#1f3a2e] mb-3 text-sm">Climate Trend (Temp °C · RH % · CO₂ ÷ 10)</h3>
+          <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] mb-3 text-sm">Climate Trend (Temp °C · RH % · CO₂ ÷ 10)</h3>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#efe8da" />
-                <XAxis dataKey="time" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#24362d" : "#efe8da"} />
+                <XAxis dataKey="time" tick={{ fontSize: 10, fill: isDark ? "#9eb0a3" : "#5a564e" }} />
+                <YAxis tick={{ fontSize: 11, fill: isDark ? "#9eb0a3" : "#5a564e" }} />
                 <Tooltip />
                 <Legend />
-                <Line type="monotone" dataKey="Temp" stroke="#c8892f" strokeWidth={2} dot={{ r: 3 }} />
-                <Line type="monotone" dataKey="RH" stroke="#1f3a2e" strokeWidth={2} dot={{ r: 3 }} />
-                <Line type="monotone" dataKey="CO2_x10" name="CO2 (÷10 ppm)" stroke="#64748b" strokeWidth={2} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="Temp" stroke={isDark ? "#e2a94c" : "#c8892f"} strokeWidth={2} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="RH" stroke={isDark ? "#5ea981" : "#1f3a2e"} strokeWidth={2} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="CO2_x10" name="CO2 (÷10 ppm)" stroke={isDark ? "#94a3b8" : "#64748b"} strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -745,7 +746,7 @@ export function EnvironmentView({ data, onChanged }: Props) {
 
       <div className="ftf-card overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-[#f5efe3] text-[#1f3a2e] text-xs uppercase">
+          <thead className="bg-[#f5efe3] dark:bg-[#1a2821] text-[#1f3a2e] dark:text-[#c7d9cc] text-xs uppercase">
             <tr>
               <th className="p-3">Time</th>
               <th className="p-3">Room</th>
@@ -756,18 +757,18 @@ export function EnvironmentView({ data, onChanged }: Props) {
               <th className="p-3"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#eee6d8]">
+          <tbody className="divide-y divide-[#eee6d8] dark:divide-[#24362d]">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-6 text-center text-[#7c7669]">
+                <td colSpan={7} className="p-6 text-center text-[#7c7669] dark:text-[#9eb0a3]">
                   No climate readings logged yet.
                 </td>
               </tr>
             ) : (
               filtered.map((l) => (
-                <tr key={l.id} className="hover:bg-[#fbf8f2]">
+                <tr key={l.id} className="hover:bg-[#fbf8f2] dark:hover:bg-[#1a2821]/70">
                   <td className="p-3 font-mono-code text-xs whitespace-nowrap">{l.logged_at}</td>
-                  <td className="p-3 font-semibold text-[#1f3a2e]">{l.room_name}</td>
+                  <td className="p-3 font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">{l.room_name}</td>
                   <td className="p-3 whitespace-nowrap">
                     {l.temp_c != null ? (
                       <span className="inline-flex items-center gap-1">
@@ -778,20 +779,20 @@ export function EnvironmentView({ data, onChanged }: Props) {
                   <td className="p-3 whitespace-nowrap">
                     {l.humidity_pct != null ? (
                       <span className="inline-flex items-center gap-1">
-                        <Droplets className="w-3.5 h-3.5 text-sky-600" /> {l.humidity_pct}%
+                        <Droplets className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" /> {l.humidity_pct}%
                       </span>
                     ) : "—"}
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     {l.co2_ppm != null ? (
                       <span className="inline-flex items-center gap-1">
-                        <Wind className="w-3.5 h-3.5 text-slate-500" /> {l.co2_ppm} ppm
+                        <Wind className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" /> {l.co2_ppm} ppm
                       </span>
                     ) : "—"}
                   </td>
-                  <td className="p-3 text-xs text-[#4f4b43]">
+                  <td className="p-3 text-xs text-[#4f4b43] dark:text-[#c4cfc5]">
                     {l.observations}
-                    {l.action_taken ? <div className="text-[#1f3a2e] font-medium">Action: {l.action_taken}</div> : null}
+                    {l.action_taken ? <div className="text-[#1f3a2e] dark:text-[#a8d8ba] font-medium">Action: {l.action_taken}</div> : null}
                   </td>
                   <td className="p-3 text-right">
                     <button
@@ -853,8 +854,8 @@ export function HarvestsView({ data, onChanged }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-[#1f3a2e]">Harvest Yields</h2>
-          <p className="text-sm text-[#6e6a60]">
+          <h2 className="text-2xl font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Harvest Yields</h2>
+          <p className="text-sm text-[#6e6a60] dark:text-[#9eb0a3]">
             Total logged: <strong>{totalKg.toFixed(2)} kg</strong> across {data.harvests.length} picks. Links directly to batches for automatic BE%.
           </p>
         </div>
@@ -869,9 +870,9 @@ export function HarvestsView({ data, onChanged }: Props) {
       </div>
 
       {showForm ? (
-        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25">
+        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25 dark:border-[#3c604e]">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-[#1f3a2e] flex items-center gap-2">
+            <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] flex items-center gap-2">
               <Scale className="w-4 h-4 text-[#c8892f]" /> Record Mushroom Harvest
             </h3>
             <button type="button" onClick={() => setShowForm(false)}>
@@ -880,11 +881,11 @@ export function HarvestsView({ data, onChanged }: Props) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Harvest Date</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Harvest Date</label>
               <input type="date" className="ftf-input" value={form.harvest_date} onChange={(e) => setForm({ ...form, harvest_date: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Source Batch (auto-selects strain)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Source Batch (auto-selects strain)</label>
               <select
                 className="ftf-input"
                 value={form.batch_id}
@@ -905,7 +906,7 @@ export function HarvestsView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Species / Strain *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Species / Strain *</label>
               <select className="ftf-input" required value={form.strain_id} onChange={(e) => setForm({ ...form, strain_id: e.target.value })}>
                 {data.strains.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -915,19 +916,19 @@ export function HarvestsView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Flush #</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Flush #</label>
               <input type="number" min="1" className="ftf-input" value={form.flush_number} onChange={(e) => setForm({ ...form, flush_number: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Fresh Weight (kg) *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Fresh Weight (kg) *</label>
               <input type="number" step="0.01" min="0.01" required className="ftf-input" placeholder="e.g. 4.8" value={form.weight_kg} onChange={(e) => setForm({ ...form, weight_kg: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Dry Weight (kg, optional)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Dry Weight (kg, optional)</label>
               <input type="number" step="0.01" className="ftf-input" value={form.dry_weight_kg} onChange={(e) => setForm({ ...form, dry_weight_kg: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Quality Grade</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Quality Grade</label>
               <select className="ftf-input" value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
                 <option value="A_premium">Grade A — Retail / Chef</option>
                 <option value="B_seconds">Grade B — Seconds</option>
@@ -936,7 +937,7 @@ export function HarvestsView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Notes</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Notes</label>
               <input className="ftf-input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Dense pom-poms, crisp caps..." />
             </div>
           </div>
@@ -953,7 +954,7 @@ export function HarvestsView({ data, onChanged }: Props) {
 
       <div className="ftf-card overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-[#f5efe3] text-[#1f3a2e] text-xs uppercase">
+          <thead className="bg-[#f5efe3] dark:bg-[#1a2821] text-[#1f3a2e] dark:text-[#c7d9cc] text-xs uppercase">
             <tr>
               <th className="p-3">Date</th>
               <th className="p-3">Species</th>
@@ -965,25 +966,25 @@ export function HarvestsView({ data, onChanged }: Props) {
               <th className="p-3"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#eee6d8]">
+          <tbody className="divide-y divide-[#eee6d8] dark:divide-[#24362d]">
             {data.harvests.length === 0 ? (
               <tr>
-                <td colSpan={8} className="p-6 text-center text-[#7c7669]">
+                <td colSpan={8} className="p-6 text-center text-[#7c7669] dark:text-[#9eb0a3]">
                   No harvests recorded yet.
                 </td>
               </tr>
             ) : (
               data.harvests.map((h) => (
-                <tr key={h.id} className="hover:bg-[#fbf8f2]">
+                <tr key={h.id} className="hover:bg-[#fbf8f2] dark:hover:bg-[#1a2821]/70">
                   <td className="p-3 font-mono-code text-xs">{h.harvest_date}</td>
-                  <td className="p-3 font-semibold text-[#1f3a2e]">{strainMap.get(h.strain_id)?.common_name || h.strain_id}</td>
-                  <td className="p-3 font-mono-code text-xs text-[#c8892f]">{h.batch_id ? batchMap.get(h.batch_id)?.lot_code || h.batch_id : "—"}</td>
+                  <td className="p-3 font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">{strainMap.get(h.strain_id)?.common_name || h.strain_id}</td>
+                  <td className="p-3 font-mono-code text-xs text-[#c8892f] dark:text-[#e2a94c]">{h.batch_id ? batchMap.get(h.batch_id)?.lot_code || h.batch_id : "—"}</td>
                   <td className="p-3">Flush #{h.flush_number}</td>
-                  <td className="p-3 font-bold text-[#1f3a2e]">
-                    {h.weight_kg} kg{h.dry_weight_kg ? <span className="text-xs font-normal text-[#6e6a60]"> ({h.dry_weight_kg} kg dry)</span> : null}
+                  <td className="p-3 font-bold text-[#1f3a2e] dark:text-[#eef3ec]">
+                    {h.weight_kg} kg{h.dry_weight_kg ? <span className="text-xs font-normal text-[#6e6a60] dark:text-[#9eb0a3]"> ({h.dry_weight_kg} kg dry)</span> : null}
                   </td>
                   <td className="p-3 text-xs capitalize">{h.grade.replace("_", " ")}</td>
-                  <td className="p-3 text-xs text-[#4f4b43]">{h.notes}</td>
+                  <td className="p-3 text-xs text-[#4f4b43] dark:text-[#c4cfc5]">{h.notes}</td>
                   <td className="p-3 text-right">
                     <button
                       onClick={async () => {
@@ -1040,8 +1041,8 @@ export function PackagingView({ data, onChanged }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-[#1f3a2e]">Packaging &amp; Traceable Stock</h2>
-          <p className="text-sm text-[#6e6a60]">Fresh punnets, wholesale boxes, dried pouches, dual extracts, and grow kits with automatic lot codes.</p>
+          <h2 className="text-2xl font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Packaging &amp; Traceable Stock</h2>
+          <p className="text-sm text-[#6e6a60] dark:text-[#9eb0a3]">Fresh punnets, wholesale boxes, dried pouches, dual extracts, and grow kits with automatic lot codes.</p>
         </div>
         <div className="flex gap-2">
           <a href={api.csvExportUrl("inventory_packages")} className="ftf-btn ftf-btn-outline">
@@ -1054,9 +1055,9 @@ export function PackagingView({ data, onChanged }: Props) {
       </div>
 
       {showForm ? (
-        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25">
+        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25 dark:border-[#3c604e]">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-[#1f3a2e] flex items-center gap-2">
+            <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] flex items-center gap-2">
               <Package className="w-4 h-4 text-[#c8892f]" /> Log Packaged Product Lot
             </h3>
             <button type="button" onClick={() => setShowForm(false)}>
@@ -1065,11 +1066,11 @@ export function PackagingView({ data, onChanged }: Props) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Product Name *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Product Name *</label>
               <input className="ftf-input" required value={form.product_name} onChange={(e) => setForm({ ...form, product_name: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Species</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Species</label>
               <select className="ftf-input" value={form.strain_id} onChange={(e) => setForm({ ...form, strain_id: e.target.value })}>
                 <option value="">— Multi / Blend —</option>
                 {data.strains.map((s) => (
@@ -1080,7 +1081,7 @@ export function PackagingView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Form</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Form</label>
               <select className="ftf-input" value={form.product_form} onChange={(e) => setForm({ ...form, product_form: e.target.value })}>
                 <option value="fresh_punnet">Fresh Punnet</option>
                 <option value="fresh_bulk">Fresh Wholesale Box</option>
@@ -1092,19 +1093,19 @@ export function PackagingView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Pack Size (g / mL)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Pack Size (g / mL)</label>
               <input type="number" className="ftf-input" value={form.pack_size_g} onChange={(e) => setForm({ ...form, pack_size_g: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Units Packed *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Units Packed *</label>
               <input type="number" min="1" required className="ftf-input" value={form.units_packed} onChange={(e) => setForm({ ...form, units_packed: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Unit Price (AUD $)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Unit Price (AUD $)</label>
               <input type="number" step="0.5" className="ftf-input" value={form.unit_price_aud} onChange={(e) => setForm({ ...form, unit_price_aud: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Best Before</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Best Before</label>
               <input type="date" className="ftf-input" value={form.best_before_date} onChange={(e) => setForm({ ...form, best_before_date: e.target.value })} />
             </div>
           </div>
@@ -1121,7 +1122,7 @@ export function PackagingView({ data, onChanged }: Props) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {data.packages.length === 0 ? (
-          <div className="md:col-span-3 ftf-card p-8 text-center text-sm text-[#7c7669]">
+          <div className="md:col-span-3 ftf-card p-8 text-center text-sm text-[#7c7669] dark:text-[#9eb0a3]">
             No packaged inventory lots yet. Pack punnets, bulk chef boxes, dried bags, or extracts here.
           </div>
         ) : (
@@ -1131,15 +1132,15 @@ export function PackagingView({ data, onChanged }: Props) {
               <div key={p.id} className="ftf-card p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="font-mono-code text-xs font-bold text-[#c8892f]">{p.lot_code}</span>
-                    <h4 className="font-semibold text-[#1f3a2e]">{p.product_name}</h4>
+                    <span className="font-mono-code text-xs font-bold text-[#c8892f] dark:text-[#e2a94c]">{p.lot_code}</span>
+                    <h4 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">{p.product_name}</h4>
                   </div>
                   <button
                     onClick={async () => {
                       await api.deletePackage(p.id);
                       await onChanged(`Deleted ${p.lot_code}.`);
                     }}
-                    className="text-neutral-400 hover:text-red-600"
+                    className="text-neutral-400 hover:text-red-600 dark:hover:text-red-400"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -1148,12 +1149,12 @@ export function PackagingView({ data, onChanged }: Props) {
                   <span>
                     Remaining: <strong>{p.units_remaining} / {p.units_packed}</strong>
                   </span>
-                  <span className="font-bold text-[#1f3a2e]">${p.unit_price_aud.toFixed(2)} AUD</span>
+                  <span className="font-bold text-[#1f3a2e] dark:text-[#eef3ec]">${p.unit_price_aud.toFixed(2)} AUD</span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-[#efe7d8] overflow-hidden">
-                  <div className="h-full bg-[#1f3a2e] rounded-full" style={{ width: `${pct}%` }} />
+                <div className="w-full h-2 rounded-full bg-[#efe7d8] dark:bg-[#1f3028] overflow-hidden">
+                  <div className="h-full bg-[#1f3a2e] dark:bg-[#5ea981] rounded-full" style={{ width: `${pct}%` }} />
                 </div>
-                <div className="text-[11px] text-[#6e6a60] flex flex-wrap gap-x-3">
+                <div className="text-[11px] text-[#6e6a60] dark:text-[#9eb0a3] flex flex-wrap gap-x-3">
                   <span>Packed: {p.packed_date}</span>
                   {p.best_before_date ? <span>BB: {p.best_before_date}</span> : null}
                   <span>{p.storage_location}</span>
@@ -1210,8 +1211,8 @@ export function SalesView({ data, onChanged }: Props) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-[#1f3a2e]">Sales &amp; Orders</h2>
-          <p className="text-sm text-[#6e6a60]">
+          <h2 className="text-2xl font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">Sales &amp; Orders</h2>
+          <p className="text-sm text-[#6e6a60] dark:text-[#9eb0a3]">
             Total recorded: <strong>${totalRev.toLocaleString("en-AU", { minimumFractionDigits: 2 })} AUD</strong> · Open invoices:{" "}
             <strong>${data.kpis.unpaidAud.toFixed(2)} AUD</strong>
           </p>
@@ -1227,9 +1228,9 @@ export function SalesView({ data, onChanged }: Props) {
       </div>
 
       {showForm ? (
-        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25">
+        <form onSubmit={submit} className="ftf-card p-5 space-y-4 border-2 border-[#1f3a2e]/25 dark:border-[#3c604e]">
           <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-[#1f3a2e] flex items-center gap-2">
+            <h3 className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec] flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-[#c8892f]" /> Log Farm Sale / Invoice
             </h3>
             <button type="button" onClick={() => setShowForm(false)}>
@@ -1238,11 +1239,11 @@ export function SalesView({ data, onChanged }: Props) {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Sale Date</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Sale Date</label>
               <input type="date" className="ftf-input" value={form.sale_date} onChange={(e) => setForm({ ...form, sale_date: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Sales Channel</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Sales Channel</label>
               <select className="ftf-input" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value as SaleOrder["channel"] })}>
                 <option value="farmers_market">Farmers Market</option>
                 <option value="wholesale_chef">Wholesale / Chef</option>
@@ -1252,11 +1253,11 @@ export function SalesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Customer / Venue</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Customer / Venue</label>
               <input className="ftf-input" value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Deduct from Packaged Lot</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Deduct from Packaged Lot</label>
               <select
                 className="ftf-input"
                 value={form.package_id}
@@ -1283,25 +1284,25 @@ export function SalesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Item Description *</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Item Description *</label>
               <input className="ftf-input" required value={form.item_description} onChange={(e) => setForm({ ...form, item_description: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-medium text-[#5e5a52] mb-1">Qty</label>
+                <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Qty</label>
                 <input type="number" step="0.1" className="ftf-input" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#5e5a52] mb-1">Unit</label>
+                <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Unit</label>
                 <input className="ftf-input" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Unit Price (AUD $)</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Unit Price (AUD $)</label>
               <input type="number" step="0.5" className="ftf-input" value={form.unit_price_aud} onChange={(e) => setForm({ ...form, unit_price_aud: e.target.value })} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Payment Method</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Payment Method</label>
               <select className="ftf-input" value={form.payment_method} onChange={(e) => setForm({ ...form, payment_method: e.target.value as SaleOrder["payment_method"] })}>
                 <option value="card_square">Card / Square</option>
                 <option value="stripe">Stripe Online</option>
@@ -1311,7 +1312,7 @@ export function SalesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Payment Status</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Payment Status</label>
               <select className="ftf-input" value={form.payment_status} onChange={(e) => setForm({ ...form, payment_status: e.target.value as SaleOrder["payment_status"] })}>
                 <option value="paid">Paid</option>
                 <option value="invoiced">Invoiced (Awaiting Payment)</option>
@@ -1319,12 +1320,12 @@ export function SalesView({ data, onChanged }: Props) {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#5e5a52] mb-1">Invoice Ref / Notes</label>
+              <label className="block text-xs font-medium text-[#5e5a52] dark:text-[#b6c6ba] mb-1">Invoice Ref / Notes</label>
               <input className="ftf-input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </div>
           </div>
           <div className="flex items-center justify-between pt-1">
-            <div className="text-sm font-semibold text-[#1f3a2e]">
+            <div className="text-sm font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">
               Total: ${(Number(form.quantity || 0) * Number(form.unit_price_aud || 0)).toFixed(2)} AUD
             </div>
             <div className="flex gap-2">
@@ -1341,7 +1342,7 @@ export function SalesView({ data, onChanged }: Props) {
 
       <div className="ftf-card overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-[#f5efe3] text-[#1f3a2e] text-xs uppercase">
+          <thead className="bg-[#f5efe3] dark:bg-[#1a2821] text-[#1f3a2e] dark:text-[#c7d9cc] text-xs uppercase">
             <tr>
               <th className="p-3">Date</th>
               <th className="p-3">Customer / Channel</th>
@@ -1352,29 +1353,29 @@ export function SalesView({ data, onChanged }: Props) {
               <th className="p-3"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#eee6d8]">
+          <tbody className="divide-y divide-[#eee6d8] dark:divide-[#24362d]">
             {data.sales.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-6 text-center text-[#7c7669]">
+                <td colSpan={7} className="p-6 text-center text-[#7c7669] dark:text-[#9eb0a3]">
                   No sales recorded yet.
                 </td>
               </tr>
             ) : (
               data.sales.map((s) => (
-                <tr key={s.id} className="hover:bg-[#fbf8f2]">
+                <tr key={s.id} className="hover:bg-[#fbf8f2] dark:hover:bg-[#1a2821]/70">
                   <td className="p-3 font-mono-code text-xs">{s.sale_date}</td>
                   <td className="p-3">
-                    <div className="font-semibold text-[#1f3a2e]">{s.customer_name}</div>
-                    <div className="text-[11px] text-[#7c7669] capitalize">{s.channel.replace("_", " ")}</div>
+                    <div className="font-semibold text-[#1f3a2e] dark:text-[#eef3ec]">{s.customer_name}</div>
+                    <div className="text-[11px] text-[#7c7669] dark:text-[#9eb0a3] capitalize">{s.channel.replace("_", " ")}</div>
                   </td>
                   <td className="p-3">{s.item_description}</td>
                   <td className="p-3 whitespace-nowrap">
                     {s.quantity} {s.unit}
                   </td>
-                  <td className="p-3 font-bold text-[#1f3a2e]">${s.total_aud.toFixed(2)}</td>
+                  <td className="p-3 font-bold text-[#1f3a2e] dark:text-[#eef3ec]">${s.total_aud.toFixed(2)}</td>
                   <td className="p-3">
                     {s.payment_status === "paid" ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-900 dark:text-emerald-300">
                         <CheckCircle2 className="w-3 h-3" /> Paid
                       </span>
                     ) : (
@@ -1383,7 +1384,7 @@ export function SalesView({ data, onChanged }: Props) {
                           await api.updateSaleStatus(s.id, "paid");
                           await onChanged(`Marked order from ${s.customer_name} as Paid!`);
                         }}
-                        className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 hover:bg-emerald-100 hover:text-emerald-900"
+                        className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-900 dark:text-amber-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 hover:text-emerald-900 dark:hover:text-emerald-200"
                       >
                         {s.payment_status} · Mark Paid
                       </button>
