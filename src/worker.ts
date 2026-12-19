@@ -118,6 +118,34 @@ app.use("*", async (c, next) => {
   }
 });
 
+const PLATFORM_AI_MODEL_URL = "https://fieldtoforestfarm.com.au/api/ai/default-model";
+let cachedPlatformModel: { value: string; at: number } | null = null;
+
+async function resolveMushroomGeminiModel(env: Env): Promise<string> {
+  const fallback = (env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  if (cachedPlatformModel && Date.now() - cachedPlatformModel.at < 60_000) {
+    return cachedPlatformModel.value;
+  }
+  try {
+    const resp = await fetch(PLATFORM_AI_MODEL_URL, { signal: AbortSignal.timeout(2000) });
+    if (resp.ok) {
+      const data = (await resp.json()) as { defaultTextModel?: string };
+      const cleaned = String(data.defaultTextModel || "")
+        .trim()
+        .replace(/^models\//i, "")
+        .replace(/[^a-zA-Z0-9._-]/g, "")
+        .slice(0, 80);
+      if (cleaned) {
+        cachedPlatformModel = { value: cleaned, at: Date.now() };
+        return cleaned;
+      }
+    }
+  } catch {
+    /* fallback to env / default */
+  }
+  return fallback;
+}
+
 // ── AUTH ENDPOINTS (unauthenticated) ─────────────────────────────────────────
 app.get(`${BASE}/api/auth/session`, async (c) => {
   const auth = await checkAuthRequest(c.req.raw, c.env);
@@ -127,7 +155,7 @@ app.get(`${BASE}/api/auth/session`, async (c) => {
     mode: auth.mode ?? null,
     localhostDev: isLocalhostUrl(c.req.url) && !(c.env.ADMIN_PASSWORD || "").trim(),
     geminiReady: Boolean((c.env.GEMINI_API_KEY || "").trim()),
-    geminiModel: (c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim(),
+    geminiModel: await resolveMushroomGeminiModel(c.env),
     error: auth.ok ? null : auth.error,
   });
 });
@@ -314,7 +342,7 @@ app.get(`${BASE}/api/bootstrap`, async (c) => {
       sales,
       aiInbox: inboxRes.results,
       geminiReady: Boolean((c.env.GEMINI_API_KEY || "").trim()),
-      geminiModel: (c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim(),
+      geminiModel: await resolveMushroomGeminiModel(c.env),
       kpis: {
         activeFruitingBlocks,
         activeIncubatingUnits,
@@ -800,8 +828,11 @@ app.post(`${BASE}/api/ai/parse`, async (c) => {
     return c.json({ error: "Type, speak, or attach a photo of your farm activity first." }, 400);
   }
 
-  const ctx = await loadFarmContext(c.env.DB);
-  const result = await parseFarmNoteWithGemini(c.env.GEMINI_API_KEY, c.env.GEMINI_MODEL, rawInput, ctx, images);
+  const [ctx, activeModel] = await Promise.all([
+    loadFarmContext(c.env.DB),
+    resolveMushroomGeminiModel(c.env),
+  ]);
+  const result = await parseFarmNoteWithGemini(c.env.GEMINI_API_KEY, activeModel, rawInput, ctx, images);
   return c.json(result);
 });
 

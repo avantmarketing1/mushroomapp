@@ -3,12 +3,12 @@
  * with Deterministic Offline Fallback for Unstructured Mushroom Farm Notes.
  *
  * Uses POST https://generativelanguage.googleapis.com/v1beta/interactions with:
- *   - model: "gemini-4-hydrogen" (configurable via GEMINI_MODEL)
+ *   - model: "gemini-helium" (configurable via Admin /api/ai/default-model or GEMINI_MODEL)
  *   - system_instruction + multimodal input (text + inline base64 images)
  *   - response_format: { type: "text", mime_type: "application/json", schema: FARM_EXTRACTION_SCHEMA }
  */
 
-export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_GEMINI_MODEL = "gemini-helium";
 export const INTERACTIONS_API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 export const INTERACTIONS_API_REVISION = "2026-05-20";
 
